@@ -19,7 +19,6 @@ import (
 	"github.com/kart-io/goagent/core"
 	"github.com/kart-io/goagent/core/budget"
 	"github.com/kart-io/goagent/core/flow"
-	agentErrors "github.com/kart-io/goagent/errors"
 )
 
 // Report 是需要摘要的合成故障复盘材料。
@@ -41,7 +40,7 @@ type SummaryResult struct {
 }
 
 // agentSource 同步消费 ExecuteStream 的文本增量；下游出错时取消上游并排空通道。
-func agentSource(agent *builder.ConfigurableAgent[*core.AgentState], input string) flow.Source[string] {
+func agentSource(agent *builder.ConfigurableAgent, input string) flow.Source[string] {
 	return func(ctx context.Context, yield func(string) error) error {
 		runCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
@@ -77,8 +76,13 @@ func Summarize(ctx context.Context, client *livemodel.Client, onPreview func(str
 	if err != nil {
 		return out, err
 	}
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope("summary").WithSystemPrompt(summaryPrompt).
-		WithMaxIterations(1).WithMaxTokens(livemodel.MaxTokens).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: summaryPrompt,
+		Identity:     builder.IdentityConfig{DurableScope: "summary"},
+		Loop:         builder.LoopConfig{MaxIterations: 1},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+	})
 	if err != nil {
 		return out, err
 	}
@@ -151,8 +155,13 @@ func Contend(ctx context.Context, client *livemodel.Client, children, limit int)
 	var wg sync.WaitGroup
 	before := client.Calls()
 	for i := 0; i < children; i++ {
-		agent, err := builder.NewSimpleBuilder(client).WithDurableScope(fmt.Sprintf("child-%d", i)).
-			WithSystemPrompt("你是技术术语助手，回答不超过 40 字。").WithMaxIterations(1).WithMaxTokens(livemodel.MaxTokens).Build()
+		agent, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: "你是技术术语助手，回答不超过 40 字。",
+			Identity:     builder.IdentityConfig{DurableScope: fmt.Sprintf("child-%d", i)},
+			Loop:         builder.LoopConfig{MaxIterations: 1},
+			Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+		})
 		if err != nil {
 			return out, err
 		}
@@ -164,7 +173,7 @@ func Contend(ctx context.Context, client *livemodel.Client, children, limit int)
 			defer mu.Unlock()
 			if err != nil {
 				out.Errors = append(out.Errors, err)
-				if errors.Is(err, agentErrors.ErrModelBudgetExceeded) {
+				if errors.Is(err, budget.ErrModelBudgetExceeded) {
 					out.Rejected++
 				}
 				return

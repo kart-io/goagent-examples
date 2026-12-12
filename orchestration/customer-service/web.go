@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	agentErrors "github.com/kart-io/goagent/errors"
-	"github.com/kart-io/goagent/multiagent"
 
 	"github.com/kart-io/goagent-examples/internal/livemodel"
 )
@@ -56,7 +55,7 @@ var apiErrors = []struct {
 	{http.StatusBadRequest, "bad_request", func(err error) bool { var e badRequestError; return errors.As(err, &e) }},
 	{http.StatusBadRequest, "memory_disabled", func(err error) bool { return errors.Is(err, errMemoryDisabled) }},
 	{http.StatusNotFound, "not_found", func(err error) bool { var e ticketNotFoundError; return errors.As(err, &e) }},
-	{http.StatusNotFound, "not_found", func(err error) bool { return agentErrors.IsCode(err, agentErrors.CodeStoreNotFound) }},
+	{http.StatusNotFound, "not_found", func(err error) bool { return agentErrors.IsKind(err, agentErrors.KindNotFound) }},
 	{http.StatusConflict, "conflict", func(err error) bool { return errors.Is(err, errNotHandedOff) }},
 	{http.StatusConflict, "conflict", func(err error) bool { return errors.Is(err, errMessageIDTaken) }},
 }
@@ -368,7 +367,7 @@ func (s *webServer) getTicket(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if turns == nil {
-		turns = []multiagent.Turn{}
+		turns = []AgentTurn{}
 	}
 	st := s.job("answer:" + id)
 	writeJSON(w, http.StatusOK, map[string]any{

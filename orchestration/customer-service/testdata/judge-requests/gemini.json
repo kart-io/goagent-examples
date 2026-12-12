@@ -23,6 +23,6 @@
     "X-Goog-Api-Key": "[REDACTED]"
   },
   "method": "POST",
-  "path": "/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent",
+  "path": "/v1/models/gemini-3.5-flash-lite:streamGenerateContent",
   "query": "alt=sse"
 }

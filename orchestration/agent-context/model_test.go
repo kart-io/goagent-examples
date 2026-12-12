@@ -253,7 +253,12 @@ func TestSharedRootHardCapTwelveAcrossIndependentBuilders(t *testing.T) {
 				return
 			}
 			client := &limitedClient{ToolStreamClient: model, host: h, role: fmt.Sprintf("stress-%d", i)}
-			a, err := builder.NewSimpleBuilder(client).WithAgentID(fmt.Sprintf("stress-%d", i)).WithTools(d.Tools()...).WithMaxIterations(1).Build()
+			a, err := builder.Build(ctx, builder.Spec{
+				Client:   client,
+				Identity: builder.IdentityConfig{AgentID: fmt.Sprintf("stress-%d", i)},
+				Tools:    d.Tools(),
+				Loop:     builder.LoopConfig{MaxIterations: 1},
+			})
 			if err == nil {
 				_, err = a.AsRunnable().Invoke(ctx, "read-only root cap stress")
 			}

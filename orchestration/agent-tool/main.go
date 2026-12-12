@@ -27,7 +27,7 @@ func newHost() *host {
 	return &host{sessions: map[string]bool{}, memory: session.NewMemoryStore()}
 }
 func (h *host) tool(nextID func() string) (interfaces.Tool, error) {
-	return tools.NewRunnableToolFactory(func(context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
+	return tools.NewRunnableToolFactory(func(ctx context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
 		id := nextID()
 		h.mu.Lock()
 		used := h.sessions[id]
@@ -37,7 +37,12 @@ func (h *host) tool(nextID func() string) (interfaces.Tool, error) {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, fmt.Errorf("host reused child SessionID")
 		}
 		model := &demomodel.Model{Calls: &h.calls, Respond: func(*llm.CompletionRequest) llm.StreamChunk { return llm.StreamChunk{Content: "政策允许"} }}
-		child, err := builder.NewSimpleBuilder(model).WithSystemPrompt("独立政策助手").WithSessionLog(h.memory).WithSessionID(id).Build()
+		child, err := builder.Build(ctx, builder.Spec{
+			Client:       model,
+			SystemPrompt: "独立政策助手",
+			Identity:     builder.IdentityConfig{SessionID: id},
+			Context:      builder.ContextConfig{SessionLog: h.memory},
+		})
 		if err != nil {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 		}

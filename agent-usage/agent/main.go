@@ -27,15 +27,21 @@ func run(mode string) budget.AttributionReport {
 			}
 		}
 	}
-	writer := demo.Must(builder.NewSimpleBuilder(demo.NewModel(demo.Answer(7, 3))).WithAgentID("writer").Build())
+	writer := demo.Must(builder.Build(ctx, builder.Spec{
+		Client:   demo.NewModel(demo.Answer(7, 3)),
+		Identity: builder.IdentityConfig{AgentID: "writer"},
+	}))
 	entry := writer
 	switch mode {
 	case "single":
 		// Bind the same hook to the invocation context (also works via WithUsageHook).
 	case "child":
-		entry = demo.Must(builder.NewSimpleBuilder(demo.NewModel(
-			demo.ToolTurn(2, 1, "write"), demo.Answer(3, 1),
-		)).WithAgentID("coordinator").WithTools(demo.Dispatcher(demo.ChildTool("write", writer)).Tools()...).WithMaxIterations(2).Build())
+		entry = demo.Must(builder.Build(ctx, builder.Spec{
+			Client:   demo.NewModel(demo.ToolTurn(2, 1, "write"), demo.Answer(3, 1)),
+			Identity: builder.IdentityConfig{AgentID: "coordinator"},
+			Tools:    demo.Dispatcher(demo.ChildTool("write", writer)).Tools(),
+			Loop:     builder.LoopConfig{MaxIterations: 2},
+		}))
 	default:
 		panic("mode must be single or child")
 	}

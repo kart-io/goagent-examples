@@ -75,8 +75,8 @@ func (c countedTool) Invoke(ctx context.Context, in *interfaces.ToolInput) (*int
 	}
 	return c.Tool.Invoke(ctx, in)
 }
-func (c countedTool) DurableIntentVersion() string {
-	return c.Tool.(tools.DurableIntentVersioner).DurableIntentVersion()
+func (c countedTool) Descriptor() interfaces.ToolMetadata {
+	return interfaces.DescribeTool(c.Tool)
 }
 
 // Run 排查一次支付故障。hook 可为 nil。
@@ -107,9 +107,15 @@ func Run(ctx context.Context, client *livemodel.Client, dir string, hook readHoo
 	if err != nil {
 		return out, err
 	}
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope("log-triage").WithSystemPrompt(prompt).WithTools(business...).
-		WithMaxIterations(8).WithMaxTokens(livemodel.MaxTokens).WithTimeout(8 * livemodel.RequestTimeout).
-		WithOffload(offload).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: prompt,
+		Identity:     builder.IdentityConfig{DurableScope: "log-triage"},
+		Tools:        business,
+		Loop:         builder.LoopConfig{MaxIterations: 8, Timeout: 8 * livemodel.RequestTimeout},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+		Context:      builder.ContextConfig{Offloads: []*contextpolicy.Offload{offload}},
+	})
 	if err != nil {
 		return out, err
 	}

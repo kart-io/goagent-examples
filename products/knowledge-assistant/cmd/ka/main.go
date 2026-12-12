@@ -18,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/kart-io/goagent-contrib/retrieval"
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/llm"
 	mg "github.com/kart-io/goagent/management"
 
@@ -292,7 +291,7 @@ func recoverWorker(ctx context.Context, c config.Config, args []string) error {
 	}
 	defer func() { _ = a.close(context.Background()) }()
 	doc, err := a.stores.Manage.Get(ctx, "workers", "__system", "default")
-	if errors.Is(err, agentErrors.ErrManagementNotFound) {
+	if errors.Is(err, mg.ErrManagementNotFound) {
 		fmt.Println("Worker 槽位从未被认领，无需回收")
 		return nil
 	}

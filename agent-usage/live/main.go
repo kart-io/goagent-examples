@@ -52,12 +52,18 @@ func runScenario(host context.Context, model llm.Client, scenario string) (r res
 		r.Attempts = append(r.Attempts, e.Model)
 		hookError = hookError || e.StatisticsError != nil || !e.HasStatistics
 	})
-	build := func(id, system string, dispatcher *tools.Dispatcher) *builder.SimpleAgent {
-		b := builder.NewSimpleBuilder(model).WithAgentID(id).WithSystemPrompt(system).WithMaxTokens(2048).WithMaxIterations(4)
-		if dispatcher != nil {
-			b.WithTools(dispatcher.Tools()...)
+	build := func(id, system string, dispatcher *tools.Dispatcher) *builder.ConfigurableAgent {
+		spec := builder.Spec{
+			Client:       model,
+			SystemPrompt: system,
+			Identity:     builder.IdentityConfig{AgentID: id},
+			Model:        builder.ModelConfig{MaxTokens: 2048},
+			Loop:         builder.LoopConfig{MaxIterations: 4},
 		}
-		return demo.Must(b.Build())
+		if dispatcher != nil {
+			spec.Tools = dispatcher.Tools()
+		}
+		return demo.Must(builder.Build(ctx, spec))
 	}
 	var lookup, research, review atomic.Int64
 	writer := build("writer", "Reply with exactly OK. Do not explain.", nil)
@@ -123,7 +129,7 @@ func runScenario(host context.Context, model llm.Client, scenario string) (r res
 	return
 }
 
-func childTool(name string, a *builder.SimpleAgent, count *atomic.Int64) interfaces.Tool {
+func childTool(name string, a *builder.ConfigurableAgent, count *atomic.Int64) interfaces.Tool {
 	return demo.Must(tools.NewRunnableTool(a.AsRunnable(), tools.RunnableToolConfig[any, *builder.AgentOutput]{
 		Name: name, Description: "Delegate the synthetic order task; call once with {}", Version: "usage-live", ModelInvoking: true,
 		ArgsSchema: `{"type":"object","properties":{},"additionalProperties":false}`,

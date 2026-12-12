@@ -15,8 +15,6 @@ import (
 	"github.com/kart-io/goagent/constants"
 	"github.com/kart-io/goagent/core/budget"
 	"github.com/kart-io/goagent/core/durable"
-	agentErrors "github.com/kart-io/goagent/errors"
-	"github.com/kart-io/goagent/multiagent"
 	"github.com/kart-io/goagent/workflow"
 )
 
@@ -58,7 +56,7 @@ func (e *graphEnv) resume(runID, key, input string) (*workflow.GraphSnapshot[Tic
 func (e *graphEnv) waitAt(runID, customer, input, id string) workflow.InterruptPoint {
 	e.t.Helper()
 	snap, err := e.start(runID, customer, input)
-	require.ErrorIs(e.t, err, agentErrors.ErrApprovalRequired)
+	require.ErrorIs(e.t, err, durable.ErrApprovalRequired)
 	require.Len(e.t, snap.Interrupts, 1)
 	require.Equal(e.t, id, snap.Interrupts[0].ID)
 	return snap.Interrupts[0]
@@ -252,7 +250,7 @@ func TestGraphGeneralFallbackAndRounds(t *testing.T) {
 	t.Run("轮数超限返回 ErrMaxSteps", func(t *testing.T) {
 		e := newGraphEnv(t)
 		snap, err := e.start("r1", "c-1001", "反复咨询物流")
-		require.ErrorIs(t, err, agentErrors.ErrWorkflowMaxSteps)
+		require.ErrorIs(t, err, workflow.ErrWorkflowMaxSteps)
 		agents := strings.Join(agentsOf(snap.State), ",")
 		require.Equal(t, maxRounds, strings.Count(agents, generalName)+strings.Count(agents, refundName))
 	})
@@ -325,7 +323,7 @@ func TestParseTriageFinishRequiresMemberConclusion(t *testing.T) {
 	got, err := parseTriage(Ticket{}, &builder.AgentOutput{Result: finish})
 	require.NoError(t, err)
 	require.Empty(t, got.Route)
-	answered := Ticket{Turns: []multiagent.Turn{{Agent: triageName, Output: `{"route":"general"}`}, {Agent: generalName, Output: "配送途中"}}}
+	answered := Ticket{Turns: []AgentTurn{{Agent: triageName, Output: `{"route":"general"}`}, {Agent: generalName, Output: "配送途中"}}}
 	got, err = parseTriage(answered, &builder.AgentOutput{Result: finish})
 	require.NoError(t, err)
 	require.Equal(t, constants.MultiagentFinish, got.Route)
@@ -362,26 +360,26 @@ func TestGraphRedispatchWithoutReplyUsesMemberConclusion(t *testing.T) {
 
 // 分流没有长期记忆，复述通用成员的答复会删掉其中引用记忆得出的结论，所以通用成员的答复原样发给客户。
 func TestFinalReply(t *testing.T) {
-	finish := func(reply string) multiagent.Turn {
-		return multiagent.Turn{Agent: triageName, Output: `{"route":"FINISH","reply":"` + reply + `"}`}
+	finish := func(reply string) AgentTurn {
+		return AgentTurn{Agent: triageName, Output: `{"route":"FINISH","reply":"` + reply + `"}`}
 	}
-	route := func(r string) multiagent.Turn {
-		return multiagent.Turn{Agent: triageName, Output: `{"route":"` + r + `"}`}
+	route := func(r string) AgentTurn {
+		return AgentTurn{Agent: triageName, Output: `{"route":"` + r + `"}`}
 	}
 	cases := []struct {
 		name  string
-		turns []multiagent.Turn
+		turns []AgentTurn
 		want  string
 	}{
-		{"通用成员答复原样发出", []multiagent.Turn{route(generalName), {Agent: generalName, Output: "记录中您的耳机是蓝色的，保修期一年。"}, finish("耳机保修期一年。")},
+		{"通用成员答复原样发出", []AgentTurn{route(generalName), {Agent: generalName, Output: "记录中您的耳机是蓝色的，保修期一年。"}, finish("耳机保修期一年。")},
 			"记录中您的耳机是蓝色的，保修期一年。"},
-		{"通用成员答复为空时用分流回复", []multiagent.Turn{route(generalName), {Agent: generalName}, finish("请补充问题细节。")},
+		{"通用成员答复为空时用分流回复", []AgentTurn{route(generalName), {Agent: generalName}, finish("请补充问题细节。")},
 			"请补充问题细节。"},
-		{"退款成员输出 JSON，用分流回复", []multiagent.Turn{route(refundName), {Agent: refundName, Output: `{"action":"refund"}`}, finish("已退款 3000 分。")},
+		{"退款成员输出 JSON，用分流回复", []AgentTurn{route(refundName), {Agent: refundName, Output: `{"action":"refund"}`}, finish("已退款 3000 分。")},
 			"已退款 3000 分。"},
-		{"再派按结束处理时用最近的成员结论", []multiagent.Turn{route(refundName), {Agent: refundName, Output: "退款结论"}, route(refundName)},
+		{"再派按结束处理时用最近的成员结论", []AgentTurn{route(refundName), {Agent: refundName, Output: "退款结论"}, route(refundName)},
 			"退款结论"},
-		{"没有回复时用兜底话术", []multiagent.Turn{route(generalName)}, "您的问题已处理。"},
+		{"没有回复时用兜底话术", []AgentTurn{route(generalName)}, "您的问题已处理。"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

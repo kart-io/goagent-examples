@@ -107,10 +107,15 @@ func orderLookupTool(runs *atomic.Int64) (interfaces.Tool, error) {
 
 // policyAgentTool 每次调用新建子 Agent 和唯一会话；父对话不会传入子会话。
 func policyAgentTool(client *livemodel.Client, mem session.Store, created, closed *atomic.Int64) (interfaces.Tool, error) {
-	return tools.NewRunnableToolFactory(func(context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
-		child, err := builder.NewSimpleBuilder(client).WithDurableScope("policy").
-			WithSystemPrompt(refundPolicy + "\n你只依据上述政策判断，回答“符合”或“不符合”并引用条款编号，不超过两句话。").
-			WithSessionLog(mem).WithSessionID("policy/" + uuid.NewString()).WithMaxIterations(2).WithMaxTokens(livemodel.MaxTokens).Build()
+	return tools.NewRunnableToolFactory(func(ctx context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
+		child, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: refundPolicy + "\n你只依据上述政策判断，回答“符合”或“不符合”并引用条款编号，不超过两句话。",
+			Identity:     builder.IdentityConfig{DurableScope: "policy", SessionID: "policy/" + uuid.NewString()},
+			Context:      builder.ContextConfig{SessionLog: mem},
+			Loop:         builder.LoopConfig{MaxIterations: 2},
+			Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+		})
 		if err != nil {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 		}
@@ -165,8 +170,14 @@ func Run(ctx context.Context, client *livemodel.Client, dir, ticketID string) (R
 	if err != nil {
 		return out, err
 	}
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope("triage").WithSystemPrompt(parentPrompt).
-		WithTools(business...).WithMaxIterations(5).WithMaxTokens(livemodel.MaxTokens).WithTimeout(5 * livemodel.RequestTimeout).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: parentPrompt,
+		Identity:     builder.IdentityConfig{DurableScope: "triage"},
+		Tools:        business,
+		Loop:         builder.LoopConfig{MaxIterations: 5, Timeout: 5 * livemodel.RequestTimeout},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+	})
 	if err != nil {
 		return out, err
 	}

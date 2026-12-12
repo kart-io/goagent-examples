@@ -52,7 +52,9 @@ func Dispatch(ts []interfaces.Tool, cfg tools.DispatchConfig) ([]interfaces.Tool
 // readOnlyTool 声明可与其他只读工具同轮并发执行；Dispatcher 只转述内层工具的声明。
 type readOnlyTool struct{ *tools.BaseTool }
 
-func (readOnlyTool) SupportsConcurrentCalls() bool { return true }
+func (readOnlyTool) Descriptor() interfaces.ToolMetadata {
+	return interfaces.ToolMetadata{ReadOnly: true, ConcurrentSafe: true}
+}
 
 // Tool 用普通函数构造只读数据工具，可同轮并发执行；fn 返回 *tools.ArgumentError 时交还模型改正。
 func Tool(name, description, schema string, fn func(context.Context, map[string]any) (any, error)) interfaces.Tool {
@@ -130,7 +132,7 @@ func (l *Ledger) Wrap(tool interfaces.Tool) interfaces.Tool {
 		}
 		return &interfaces.ToolOutput{Success: true, Result: string(data)}, nil
 	})
-	if c, ok := tool.(interfaces.ConcurrentCallTool); ok && c.SupportsConcurrentCalls() {
+	if interfaces.DescribeTool(tool).ConcurrentSafe {
 		return readOnlyTool{wrapped}
 	}
 	return wrapped

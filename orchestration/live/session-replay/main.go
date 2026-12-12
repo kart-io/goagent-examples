@@ -18,7 +18,6 @@ import (
 	"github.com/kart-io/goagent-examples/internal/livemodel"
 	"github.com/kart-io/goagent-examples/orchestration/internal/livecase"
 	"github.com/kart-io/goagent/builder"
-	"github.com/kart-io/goagent/core"
 	"github.com/kart-io/goagent/core/durable"
 	"github.com/kart-io/goagent/core/session"
 	"github.com/kart-io/goagent/interfaces"
@@ -88,13 +87,19 @@ func (w *watch) CompleteToolsStream(ctx context.Context, req *llm.CompletionRequ
 	return w.ToolStreamClient.CompleteToolsStream(ctx, req, ts)
 }
 
-func newAgent(client llm.ToolStreamClient, log session.Store, tool interfaces.Tool) (*builder.ConfigurableAgent[*core.AgentState], error) {
+func newAgent(client llm.ToolStreamClient, log session.Store, tool interfaces.Tool) (*builder.ConfigurableAgent, error) {
 	dispatched, err := livecase.DispatchTools([]interfaces.Tool{tool})
 	if err != nil {
 		return nil, err
 	}
-	return builder.NewSimpleBuilder(client).WithSystemPrompt(systemPrompt).WithSessionID(SessionID).WithSessionLog(log).
-		WithDurableScope("support").WithTools(dispatched...).WithMaxIterations(4).Build()
+	return builder.Build(context.Background(), builder.Spec{
+		Client:       client,
+		SystemPrompt: systemPrompt,
+		Identity:     builder.IdentityConfig{SessionID: SessionID, DurableScope: "support"},
+		Context:      builder.ContextConfig{SessionLog: log},
+		Tools:        dispatched,
+		Loop:         builder.LoopConfig{MaxIterations: 4},
+	})
 }
 
 // TurnResult 汇总一轮的运行。

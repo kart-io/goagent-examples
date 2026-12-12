@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/kart-io/goagent/codec/json"
-	agentErrors "github.com/kart-io/goagent/errors"
 	mg "github.com/kart-io/goagent/management"
 	"github.com/stretchr/testify/require"
 )
@@ -28,7 +27,7 @@ func TestStoreRollbackCASAndIsolation(t *testing.T) {
 	err := s.WithinTx(ctx, func(tx mg.Tx) error { require.NoError(t, tx.Insert(ctx, d)); return failed })
 	require.ErrorIs(t, err, failed)
 	_, err = s.Get(ctx, "agents", "tenant-a", "one")
-	require.ErrorIs(t, err, agentErrors.ErrManagementNotFound)
+	require.ErrorIs(t, err, mg.ErrManagementNotFound)
 	require.NoError(t, s.WithinTx(ctx, func(tx mg.Tx) error { return tx.Insert(ctx, d) }))
 	d.Data[0] = '!'
 	got, err := s.Get(ctx, "agents", "tenant-a", "one")
@@ -36,10 +35,10 @@ func TestStoreRollbackCASAndIsolation(t *testing.T) {
 	require.True(t, json.Valid(got.Data))
 	next := testDocument(t, "one", "tenant-a", 2, at)
 	err = s.WithinTx(ctx, func(tx mg.Tx) error { return tx.CAS(ctx, next, 7) })
-	require.ErrorIs(t, err, agentErrors.ErrManagementConflict)
+	require.ErrorIs(t, err, mg.ErrManagementConflict)
 	require.NoError(t, s.WithinTx(ctx, func(tx mg.Tx) error { return tx.CAS(ctx, next, 1) }))
 	_, err = s.Get(ctx, "agents", "tenant-b", "one")
-	require.ErrorIs(t, err, agentErrors.ErrManagementNotFound)
+	require.ErrorIs(t, err, mg.ErrManagementNotFound)
 	got, err = s.Get(ctx, "agents", "tenant-a", "one")
 	require.NoError(t, err)
 	require.EqualValues(t, 2, got.Revision)

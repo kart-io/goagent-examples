@@ -52,11 +52,15 @@ func run(ctx context.Context, model llm.ToolStreamClient) (result, error) {
 	}
 	defer func() { _ = host.Stop(context.Background()) }()
 
-	b := builder.NewSimpleBuilder(model).WithSystemPrompt("你是电商客服。").WithMaxIterations(4)
-	if err := plugin.Install(ctx, b, host); err != nil {
+	spec, err := plugin.Compose(ctx, host, builder.Spec{
+		Client:       model,
+		SystemPrompt: "你是电商客服。",
+		Loop:         builder.LoopConfig{MaxIterations: 4},
+	})
+	if err != nil {
 		return result{}, err
 	}
-	agent, err := b.Build()
+	agent, err := builder.Build(ctx, spec)
 	if err != nil {
 		return result{}, err
 	}
@@ -79,7 +83,8 @@ func conflict(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = host.Stop(context.Background()) }()
-	return plugin.Install(ctx, builder.NewSimpleBuilder(demoModel()), host)
+	_, err = plugin.Compose(ctx, host, builder.Spec{Client: demoModel()})
+	return err
 }
 
 func main() {

@@ -109,9 +109,9 @@ func (commandGrant) Matches(c *tools.Call) bool { return c.Tool == "run_command"
 
 func newServer(model llm.ToolStreamClient) *acp.Server {
 	kinds := map[string]acpsdk.ToolKind{"read_file": acpsdk.ToolKindRead, "run_command": acpsdk.ToolKindExecute}
-	return acp.NewServer(func(_ context.Context, s *acp.Session) (acp.Runner, error) {
+	return acp.NewServer(func(ctx context.Context, s *acp.Session) (acp.Runner, error) {
 		p := s.Pipeline()
-		p.Pre = append(p.Pre, askBeforeCommand)
+		p.Pre = append(p.Pre, tools.PreRule{Spec: tools.HookSpec{Name: "ask-before-command"}, Hook: askBeforeCommand})
 		reg := tools.NewRegistry()
 		for _, t := range []interfaces.Tool{readFile(s.FileSystem()), runCommand(s.Executor())} {
 			if err := reg.Register(t); err != nil {
@@ -122,12 +122,13 @@ func newServer(model llm.ToolStreamClient) *acp.Server {
 		if err != nil {
 			return nil, err
 		}
-		agent, err := builder.NewSimpleBuilder(model).
-			WithSystemPrompt("你是编码助手，工作区为 " + s.Cwd() + "。").
-			WithSessionID(s.ID()).
-			WithTools(d.Tools()...).
-			WithMaxIterations(6).
-			Build()
+		agent, err := builder.Build(ctx, builder.Spec{
+			Client:       model,
+			SystemPrompt: "你是编码助手，工作区为 " + s.Cwd() + "。",
+			Identity:     builder.IdentityConfig{SessionID: s.ID()},
+			Tools:        d.Tools(),
+			Loop:         builder.LoopConfig{MaxIterations: 6},
+		})
 		if err != nil {
 			return nil, err
 		}

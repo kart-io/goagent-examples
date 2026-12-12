@@ -80,8 +80,13 @@ func build(ctx context.Context, client *livemodel.Client, store durable.Store, w
 			hooks.BeforeWrite(d.Round + 1)
 		}
 		writes.Add(1)
-		agent, err := builder.NewSimpleBuilder(client).WithDurableScope("writer").
-			WithSystemPrompt("你是文案编辑，只输出公告正文，不要解释。").WithMaxIterations(1).WithMaxTokens(nodeMaxTokens).Build()
+		agent, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: "你是文案编辑，只输出公告正文，不要解释。",
+			Identity:     builder.IdentityConfig{DurableScope: "writer"},
+			Loop:         builder.LoopConfig{MaxIterations: 1},
+			Model:        builder.ModelConfig{MaxTokens: nodeMaxTokens},
+		})
 		if err != nil {
 			return d, err
 		}
@@ -101,9 +106,13 @@ func build(ctx context.Context, client *livemodel.Client, store durable.Store, w
 	}
 	if err := g.AddNode("review", func(ctx context.Context, d Doc) (Doc, error) {
 		reviews.Add(1)
-		agent, err := builder.NewSimpleBuilder(client).WithDurableScope("reviewer").
-			WithSystemPrompt("你是严格的审校。" + checklist + "\n第一行只能是“结论：通过”或“结论：修改”；若修改，最多再写 3 行，每行一句话指出缺失项及应补充的原文。").
-			WithMaxIterations(1).WithMaxTokens(nodeMaxTokens).Build()
+		agent, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: "你是严格的审校。" + checklist + "\n第一行只能是“结论：通过”或“结论：修改”；若修改，最多再写 3 行，每行一句话指出缺失项及应补充的原文。",
+			Identity:     builder.IdentityConfig{DurableScope: "reviewer"},
+			Loop:         builder.LoopConfig{MaxIterations: 1},
+			Model:        builder.ModelConfig{MaxTokens: nodeMaxTokens},
+		})
 		if err != nil {
 			return d, err
 		}

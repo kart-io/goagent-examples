@@ -116,7 +116,13 @@ func (s *service) converse(ctx context.Context, o *booking, message string) erro
 	if client.Live.Provider != "scripted" {
 		o.LiveModel = true
 	}
-	agent, err := builder.NewSimpleBuilder(client).WithAgentID("travel-assistant").WithDurableScope("travel-assistant").WithSystemPrompt(travelPrompt).WithMaxIterations(1).WithMaxTokens(2048).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: travelPrompt,
+		Identity:     builder.IdentityConfig{AgentID: "travel-assistant", DurableScope: "travel-assistant"},
+		Loop:         builder.LoopConfig{MaxIterations: 1},
+		Model:        builder.ModelConfig{MaxTokens: 2048},
+	})
 	if err != nil {
 		return err
 	}
@@ -176,7 +182,14 @@ func (s *service) compare(ctx context.Context, o *booking) (int, error) {
 	if client.Live.Provider != "scripted" {
 		o.LiveModel = true
 	}
-	agent, err := builder.NewSimpleBuilder(client).WithAgentID("flight-comparison").WithSystemPrompt(`flight-comparison: Call list_flights once, then choose the cheapest offered quote. Return only {"quote_id":"the exact offered ID"}. Do not invent data, purchase, confirm, or authorize anything.`).WithTools(dispatcher.Tools()...).WithMaxIterations(3).WithMaxTokens(2048).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: `flight-comparison: Call list_flights once, then choose the cheapest offered quote. Return only {"quote_id":"the exact offered ID"}. Do not invent data, purchase, confirm, or authorize anything.`,
+		Identity:     builder.IdentityConfig{AgentID: "flight-comparison"},
+		Tools:        dispatcher.Tools(),
+		Loop:         builder.LoopConfig{MaxIterations: 3},
+		Model:        builder.ModelConfig{MaxTokens: 2048},
+	})
 	if err != nil {
 		return 0, err
 	}

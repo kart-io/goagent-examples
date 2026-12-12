@@ -38,12 +38,12 @@ func TestActorFromRequest(t *testing.T) {
 		want   mg.Actor
 		err    error
 	}{
-		{"无头", "", mg.Actor{}, agentErrors.ErrManagementUnauthenticated},
-		{"空名", "Bearer ", mg.Actor{}, agentErrors.ErrManagementUnauthenticated},
-		{"含空格", "Bearer a b", mg.Actor{}, agentErrors.ErrManagementUnauthenticated},
-		{"路径穿越", "Bearer ../x", mg.Actor{}, agentErrors.ErrManagementUnauthenticated},
-		{"65字节", "Bearer " + strings.Repeat("a", 65), mg.Actor{}, agentErrors.ErrManagementUnauthenticated},
-		{"Basic", "Basic u1", mg.Actor{}, agentErrors.ErrManagementUnauthenticated},
+		{"无头", "", mg.Actor{}, mg.ErrManagementUnauthenticated},
+		{"空名", "Bearer ", mg.Actor{}, mg.ErrManagementUnauthenticated},
+		{"含空格", "Bearer a b", mg.Actor{}, mg.ErrManagementUnauthenticated},
+		{"路径穿越", "Bearer ../x", mg.Actor{}, mg.ErrManagementUnauthenticated},
+		{"65字节", "Bearer " + strings.Repeat("a", 65), mg.Actor{}, mg.ErrManagementUnauthenticated},
+		{"Basic", "Basic u1", mg.Actor{}, mg.ErrManagementUnauthenticated},
 		{"合法", "Bearer u1", mg.Actor{TenantID: "u1", Subject: "u1"}, nil},
 	}
 	for _, tt := range tests {
@@ -423,14 +423,14 @@ func TestProblemMapping(t *testing.T) {
 		want int
 		code string
 	}{
-		{"记忆不存在", agentErrors.New(agentErrors.CodeStoreNotFound, "x"), http.StatusNotFound, "not_found"},
-		{"通用不存在", agentErrors.New(agentErrors.CodeNotFound, "x"), http.StatusNotFound, "not_found"},
-		{"管理面不存在", agentErrors.ErrManagementNotFound, http.StatusNotFound, "not_found"},
-		{"无权限", agentErrors.ErrManagementForbidden, http.StatusForbidden, "forbidden"},
-		{"冲突", agentErrors.ErrManagementConflict, http.StatusConflict, "conflict"},
-		{"依赖不可用", fmt.Errorf("包装：%w", agentErrors.ErrManagementUnavailable), http.StatusServiceUnavailable, "unavailable"},
-		{"容量已满", agentErrors.ErrManagementBusy, http.StatusServiceUnavailable, "busy"},
-		{"参数无效", agentErrors.ErrManagementInvalid, http.StatusBadRequest, "invalid_request"},
+		{"记忆不存在", agentErrors.New(agentErrors.KindNotFound, "x"), http.StatusNotFound, "not_found"},
+		{"通用不存在", agentErrors.New(agentErrors.KindNotFound, "x"), http.StatusNotFound, "not_found"},
+		{"管理面不存在", mg.ErrManagementNotFound, http.StatusNotFound, "not_found"},
+		{"无权限", mg.ErrManagementForbidden, http.StatusForbidden, "forbidden"},
+		{"冲突", mg.ErrManagementConflict, http.StatusConflict, "conflict"},
+		{"依赖不可用", fmt.Errorf("包装：%w", mg.ErrManagementUnavailable), http.StatusServiceUnavailable, "unavailable"},
+		{"容量已满", mg.ErrManagementBusy, http.StatusServiceUnavailable, "busy"},
+		{"参数无效", mg.ErrManagementInvalid, http.StatusBadRequest, "invalid_request"},
 		{"未知错误", errors.New("boom"), http.StatusInternalServerError, "internal"},
 	}
 	for _, tt := range tests {

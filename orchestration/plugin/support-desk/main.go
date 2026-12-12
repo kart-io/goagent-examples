@@ -35,7 +35,7 @@ type result struct {
 // 模型请求已发出而结果未落盘会停在 pending/ambiguous 而不再重发，所以崩溃点只能放在请求之前。
 func crashProbe(crash bool) plugin.Plugin {
 	return shop.Static("crash-probe", "1.0.0", plugin.Contribution{
-		PreSteps: []plugin.PreStep{{Identity: "before-answer", Hook: func(_ context.Context, s *builder.Step) (builder.PreStepResult, error) {
+		PreSteps: []builder.HookRule[builder.PreStepHook]{{Spec: tools.HookSpec{Name: "before-answer"}, Hook: func(_ context.Context, s *builder.Step) (builder.PreStepResult, error) {
 			if crash && s.Index > 0 {
 				os.Exit(crashCode)
 			}
@@ -74,11 +74,16 @@ func run(ctx context.Context, opts options) (result, error) {
 		}
 		return llm.StreamChunk{Content: "订单 A100 签收 5 天，符合 7 天无理由退款。" + strings.TrimSpace(evidence)}
 	}}
-	b := builder.NewSimpleBuilder(model).WithSystemPrompt("你是电商客服。").WithDurableScope("support-desk").WithMaxIterations(4)
-	if err := plugin.Install(ctx, b, host, plugin.Dispatch(tools.DispatchConfig{MaxConcurrency: 1})); err != nil {
+	spec, err := plugin.Compose(ctx, host, builder.Spec{
+		Client:       model,
+		SystemPrompt: "你是电商客服。",
+		Identity:     builder.IdentityConfig{DurableScope: "support-desk"},
+		Loop:         builder.LoopConfig{MaxIterations: 4},
+	}, plugin.Dispatch(tools.DispatchConfig{MaxConcurrency: 1}))
+	if err != nil {
 		return result{}, err
 	}
-	agent, err := b.Build()
+	agent, err := builder.Build(ctx, spec)
 	if err != nil {
 		return result{}, err
 	}

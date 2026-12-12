@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/kart-io/goagent-contrib/retrieval"
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/llm"
 	mg "github.com/kart-io/goagent/management"
 	"github.com/kart-io/goagent/management/adapters"
@@ -27,7 +26,7 @@ func Factory(d Deps) mg.Factory {
 	return factory{inner: adapters.NativeFactory{
 		Check: func(_ context.Context, v mg.Version) error {
 			if v.ImplementationVersion != ImplementationVersion {
-				return agentErrors.ErrManagementUnsupported
+				return mg.ErrManagementUnsupported
 			}
 			return nil
 		},

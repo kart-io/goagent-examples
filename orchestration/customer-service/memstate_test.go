@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	agentErrors "github.com/kart-io/goagent/errors"
+	"github.com/kart-io/goagent/core/session"
 	"github.com/kart-io/goagent/memory"
 )
 
@@ -122,7 +122,7 @@ func unfinishedJobs(ctx context.Context, e *hostEnv, cctx context.Context, ticke
 	for _, tk := range tickets {
 		for _, scope := range []string{refundName, generalName} {
 			keys, err := sessionJobKeys(ctx, e, memorySession(tk, scope))
-			if errors.Is(err, agentErrors.ErrSessionNotFound) {
+			if errors.Is(err, session.ErrSessionNotFound) {
 				continue
 			}
 			if err != nil {

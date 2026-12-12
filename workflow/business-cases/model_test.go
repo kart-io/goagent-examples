@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	agentErrors "github.com/kart-io/goagent/errors"
+	"github.com/kart-io/goagent/core/durable"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
 
@@ -219,7 +219,7 @@ func TestFailedDecisionPersistsUsageAndStopsPaidReplay(t *testing.T) {
 	graph, err = replyGraph(ctx, store, b)
 	require.NoError(t, err)
 	_, err = graph.Run(ctx, "failed", replyState{}, "")
-	require.ErrorIs(t, err, agentErrors.ErrOperationAttention)
+	require.ErrorIs(t, err, durable.ErrOperationAttention)
 	require.Zero(t, b.model.calls.Load())
 	require.Equal(t, 73, b.model.last.Load().Usage.TotalTokens)
 	noEffect(t, b, "send_reply", "failed")

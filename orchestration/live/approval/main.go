@@ -20,7 +20,6 @@ import (
 	"github.com/kart-io/goagent/constants"
 	"github.com/kart-io/goagent/core/budget"
 	"github.com/kart-io/goagent/core/durable"
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/workflow"
 )
 
@@ -123,8 +122,13 @@ func LedgerReceipt(dir, requestID string) (string, bool, error) {
 func build(ctx context.Context, client *livemodel.Client, store durable.Store, payments *atomic.Int64, hooks Hooks) (*workflow.DurableGraph[Refund], error) {
 	g := workflow.NewGraph[Refund]()
 	if err := g.AddNode("assess", func(ctx context.Context, r Refund) (Refund, error) {
-		agent, err := builder.NewSimpleBuilder(client).WithDurableScope("assessor").WithSystemPrompt(assessPrompt).
-			WithMaxIterations(1).WithMaxTokens(8192).Build()
+		agent, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: assessPrompt,
+			Identity:     builder.IdentityConfig{DurableScope: "assessor"},
+			Loop:         builder.LoopConfig{MaxIterations: 1},
+			Model:        builder.ModelConfig{MaxTokens: 8192},
+		})
 		if err != nil {
 			return r, err
 		}
@@ -204,7 +208,7 @@ func Run(ctx context.Context, client *livemodel.Client, dir, requestID, approval
 		out.Decision, out.Receipt = snap.State.Decision, snap.State.Receipt
 	}
 	switch {
-	case errors.Is(runErr, agentErrors.ErrApprovalRequired):
+	case errors.Is(runErr, durable.ErrApprovalRequired):
 		out.Status, out.ApprovalKey = "waiting", snap.Key
 		return out, nil
 	case runErr != nil:

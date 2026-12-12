@@ -87,9 +87,13 @@ func newLiveModel(provider, model string, maxRequests int64) (*modelBackend, err
 
 func wrapModel(client llm.Client, provider, model string, maxRequests int64) (*modelBackend, error) {
 	counted := &countedModel{Client: client, model: model, limit: maxRequests}
-	agent, err := builder.NewSimpleBuilder(counted).
-		WithSystemPrompt("你是协议互操作验收助手。只根据合成输入，用中文给出一句简短摘要，不执行操作，不声称已真实发布。回答必须包含标记 " + liveMarker + "。").
-		WithDurableScope("protocol-live-model").WithMaxIterations(1).WithMaxTokens(2048).WithTimeout(60 * time.Second).Build()
+	agent, err := builder.Build(context.Background(), builder.Spec{
+		Client:       counted,
+		SystemPrompt: "你是协议互操作验收助手。只根据合成输入，用中文给出一句简短摘要，不执行操作，不声称已真实发布。回答必须包含标记 " + liveMarker + "。",
+		Identity:     builder.IdentityConfig{DurableScope: "protocol-live-model"},
+		Loop:         builder.LoopConfig{MaxIterations: 1, Timeout: 60 * time.Second},
+		Model:        builder.ModelConfig{MaxTokens: 2048},
+	})
 	if err != nil {
 		return nil, err
 	}

@@ -11,17 +11,18 @@ import (
 	"github.com/kart-io/goagent/core/budget"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
+	"github.com/kart-io/goagent/testing/mocks"
 	"github.com/kart-io/goagent/tools"
 )
 
 type Model struct {
-	*llm.MockStreamClient
+	*mocks.MockLLMClient
 	mu    sync.Mutex
 	turns []*llm.StreamChunk
 }
 
 func NewModel(turns ...*llm.StreamChunk) *Model {
-	return &Model{MockStreamClient: llm.NewMockStreamClient(), turns: turns}
+	return &Model{MockLLMClient: mocks.NewMockLLMClient(), turns: turns}
 }
 func (*Model) ModelName() string { return "offline-usage-demo" }
 func (m *Model) CompleteStream(ctx context.Context, r *llm.CompletionRequest) (<-chan *llm.StreamChunk, error) {
@@ -78,7 +79,7 @@ func Dispatcher(ts ...interfaces.Tool) *tools.Dispatcher {
 	}
 	return Must(tools.NewDispatcher(r, tools.DispatchConfig{}))
 }
-func ChildTool(name string, a *builder.SimpleAgent) interfaces.Tool {
+func ChildTool(name string, a *builder.ConfigurableAgent) interfaces.Tool {
 	return Must(tools.NewRunnableTool(a.AsRunnable(), tools.RunnableToolConfig[any, *builder.AgentOutput]{
 		Name: name, Description: "Delegate to a child Agent", Version: "usage-demo", ModelInvoking: true,
 		ArgsSchema: `{"type":"object"}`,

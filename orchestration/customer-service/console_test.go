@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kart-io/goagent/core/durable"
-	"github.com/kart-io/goagent/multiagent"
 
 	"github.com/kart-io/goagent-examples/orchestration/customer-service/support"
 )
@@ -264,7 +263,7 @@ func TestTicketsAndTurns(t *testing.T) {
 	turns, err := e.host.AgentTurns(ctx, a.TicketID)
 	require.NoError(t, err)
 	require.NotEmpty(t, turns)
-	require.True(t, slices.ContainsFunc(turns, func(tn multiagent.Turn) bool { return tn.Agent == triageName }))
+	require.True(t, slices.ContainsFunc(turns, func(tn AgentTurn) bool { return tn.Agent == triageName }))
 
 	_, err = e.host.AgentTurns(ctx, "tk-none")
 	var nf ticketNotFoundError

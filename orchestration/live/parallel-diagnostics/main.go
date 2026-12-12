@@ -61,9 +61,13 @@ type Result struct {
 }
 
 func diagnoser(client *livemodel.Client, area string) (workflow.Branch[Incident], error) {
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope("diagnose-" + area).
-		WithSystemPrompt("你是 " + area + " 诊断专家。判定规则：" + rules[area] + "\n第一行只能是“结论：异常”或“结论：正常”，第二行一句依据。").
-		WithMaxIterations(2).WithMaxTokens(livemodel.MaxTokens).Build()
+	agent, err := builder.Build(context.Background(), builder.Spec{
+		Client:       client,
+		SystemPrompt: "你是 " + area + " 诊断专家。判定规则：" + rules[area] + "\n第一行只能是“结论：异常”或“结论：正常”，第二行一句依据。",
+		Identity:     builder.IdentityConfig{DurableScope: "diagnose-" + area},
+		Loop:         builder.LoopConfig{MaxIterations: 2},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+	})
 	if err != nil {
 		return workflow.Branch[Incident]{}, err
 	}
@@ -86,20 +90,24 @@ func build(client *livemodel.Client) (*workflow.Graph[Incident], error) {
 		}
 		branches = append(branches, b)
 	}
-	summary, err := builder.NewSimpleBuilder(client).WithDurableScope("summarize").
-		WithSystemPrompt("你是值班负责人。输入是各模块诊断结论。规则：两个及以上模块异常输出“结论：升级”，否则输出“结论：观察”。第二行一句理由。").
-		WithMaxIterations(2).WithMaxTokens(livemodel.MaxTokens).Build()
+	summary, err := builder.Build(context.Background(), builder.Spec{
+		Client:       client,
+		SystemPrompt: "你是值班负责人。输入是各模块诊断结论。规则：两个及以上模块异常输出“结论：升级”，否则输出“结论：观察”。第二行一句理由。",
+		Identity:     builder.IdentityConfig{DurableScope: "summarize"},
+		Loop:         builder.LoopConfig{MaxIterations: 2},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+	})
 	if err != nil {
 		return nil, err
 	}
 	g := workflow.NewGraph[Incident]()
 	if err = g.AddParallel("diagnose", workflow.ParallelConfig[Incident]{Branches: branches,
 		Clone: func(s Incident) Incident { s.Findings = maps.Clone(s.Findings); return s },
-		Merge: func(_ context.Context, s Incident, outs []Incident) (Incident, error) {
+		Merge: func(_ context.Context, s Incident, outs []workflow.BranchResult[Incident]) (Incident, error) {
 			s.Findings = maps.Clone(s.Findings)
 			for i, o := range outs {
 				name := branches[i].Name
-				s.Findings[name] = o.Findings[name]
+				s.Findings[name] = o.Value.Findings[name]
 			}
 			return s, nil
 		}}); err != nil {

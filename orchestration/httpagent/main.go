@@ -67,7 +67,7 @@ func (p *demoPlugin) Contribute(context.Context, *plugin.Env) (plugin.Contributi
 			return &interfaces.ToolOutput{Success: true, Result: "慢任务已完成"}, nil
 		}
 	})
-	return plugin.Contribution{Tools: []interfaces.Tool{echo, wait}, PreSteps: []plugin.PreStep{{Identity: "demo-input", Hook: func(context.Context, *builder.Step) (builder.PreStepResult, error) {
+	return plugin.Contribution{Tools: []interfaces.Tool{echo, wait}, PreSteps: []builder.HookRule[builder.PreStepHook]{{Spec: tools.HookSpec{Name: "demo-input"}, Hook: func(context.Context, *builder.Step) (builder.PreStepResult, error) {
 		p.hooks.Add(1)
 		log.Print("原生 Hook demo-input：模型请求前执行")
 		return builder.PreStepResult{}, nil
@@ -88,11 +88,16 @@ func newApp(model llm.ToolStreamClient) (*application, error) {
 			if !llm.HasToolStreaming(model) {
 				return httpagent.Binding{}, nil, &httpagent.Failure{Code: "unsupported_capability", Message: "本示例要求原生工具流模型"}
 			}
-			b := builder.NewSimpleBuilder(model).WithSessionID(req.ID).WithTemperature(0).WithMaxIterations(4).WithTimeout(10 * time.Minute)
-			if err := plugin.Install(ctx, b, host, plugin.Dispatch(tools.DispatchConfig{})); err != nil {
+			spec, err := plugin.Compose(ctx, host, builder.Spec{
+				Client:   model,
+				Identity: builder.IdentityConfig{SessionID: req.ID},
+				Model:    builder.ModelConfig{Temperature: 0, TemperatureSet: true},
+				Loop:     builder.LoopConfig{MaxIterations: 4, Timeout: 10 * time.Minute},
+			}, plugin.Dispatch(tools.DispatchConfig{}))
+			if err != nil {
 				return httpagent.Binding{}, nil, err
 			}
-			agent, err := b.BuildContext(ctx)
+			agent, err := builder.Build(ctx, spec)
 			if err != nil {
 				return httpagent.Binding{}, nil, err
 			}

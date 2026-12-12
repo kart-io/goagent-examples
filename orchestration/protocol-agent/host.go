@@ -13,7 +13,6 @@ import (
 
 	"github.com/kart-io/goagent/constants"
 	"github.com/kart-io/goagent/core/session"
-	agentErrors "github.com/kart-io/goagent/errors"
 	mg "github.com/kart-io/goagent/management"
 	a2aserver "github.com/kart-io/goagent/management/a2a"
 	"github.com/kart-io/goagent/management/httpapi"
@@ -150,7 +149,7 @@ func (h historyReader) History(ctx context.Context, id string, after int64, limi
 		return mg.HistoryPage{}, err
 	}
 	if limit < 1 {
-		return mg.HistoryPage{}, agentErrors.ErrManagementInvalid
+		return mg.HistoryPage{}, mg.ErrManagementInvalid
 	}
 	p := mg.HistoryPage{Items: []session.Event{}, NextSeq: after}
 	for _, ev := range events {

@@ -166,10 +166,20 @@ func build(ctx context.Context, client *livemodel.Client, store durable.Store, g
 		if err != nil {
 			return s, err
 		}
-		translator, err := builder.NewSimpleBuilder(client).WithDurableScope("translate").
-			WithSystemPrompt("你是中译英译员。原文中的商品编号必须调用 lookup_term 查询英文商品名，译文用商品名代替编号；其余【】术语按术语表翻译。只输出英文译文。").
-			WithTools(translatorTools...).WithIdentifiedPreStep(policy.Identity(), policy.PreStep).
-			WithMaxIterations(6).WithMaxTokens(8192).Build()
+		translator, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: "你是中译英译员。原文中的商品编号必须调用 lookup_term 查询英文商品名，译文用商品名代替编号；其余【】术语按术语表翻译。只输出英文译文。",
+			Identity:     builder.IdentityConfig{DurableScope: "translate"},
+			Tools:        translatorTools,
+			Hooks: builder.HooksConfig{
+				PreStep: []builder.HookRule[builder.PreStepHook]{{
+					Spec: tools.HookSpec{Name: "glossary", Version: policy.Identity()},
+					Hook: policy.PreStep,
+				}},
+			},
+			Loop:  builder.LoopConfig{MaxIterations: 6},
+			Model: builder.ModelConfig{MaxTokens: 8192},
+		})
 		if err != nil {
 			return s, err
 		}
@@ -187,10 +197,20 @@ func build(ctx context.Context, client *livemodel.Client, store durable.Store, g
 		if err != nil {
 			return s, err
 		}
-		proofreader, err := builder.NewSimpleBuilder(client).WithDurableScope("proofread").
-			WithSystemPrompt("你是英文校对。先调用一次 lookup_term（term 传 style）获取风格规范，再按规范润色译文；术语表中的英文译法必须逐字保留。只输出最终英文。").
-			WithTools(proofTools...).WithIdentifiedPreStep(proofPolicy.Identity(), proofPolicy.PreStep).
-			WithMaxIterations(4).WithMaxTokens(8192).Build()
+		proofreader, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: "你是英文校对。先调用一次 lookup_term（term 传 style）获取风格规范，再按规范润色译文；术语表中的英文译法必须逐字保留。只输出最终英文。",
+			Identity:     builder.IdentityConfig{DurableScope: "proofread"},
+			Tools:        proofTools,
+			Hooks: builder.HooksConfig{
+				PreStep: []builder.HookRule[builder.PreStepHook]{{
+					Spec: tools.HookSpec{Name: "glossary", Version: proofPolicy.Identity()},
+					Hook: proofPolicy.PreStep,
+				}},
+			},
+			Loop:  builder.LoopConfig{MaxIterations: 4},
+			Model: builder.ModelConfig{MaxTokens: 8192},
+		})
 		if err != nil {
 			return s, err
 		}

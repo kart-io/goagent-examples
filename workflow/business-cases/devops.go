@@ -44,8 +44,8 @@ func devopsGraph(ctx context.Context, store durable.Store, backend *demoBackend)
 			}},
 		},
 		Clone: func(s devopsState) devopsState { return s },
-		Merge: func(_ context.Context, s devopsState, results []devopsState) (devopsState, error) {
-			s.HealthChecked, s.MetricsChecked = results[0].HealthChecked, results[1].MetricsChecked
+		Merge: func(_ context.Context, s devopsState, results []workflow.BranchResult[devopsState]) (devopsState, error) {
+			s.HealthChecked, s.MetricsChecked = results[0].Value.HealthChecked, results[1].Value.MetricsChecked
 			return s, nil
 		},
 	})

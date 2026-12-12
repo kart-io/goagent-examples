@@ -35,7 +35,7 @@ const rebuildLock = 80261117
 // lockPoll 是等锁时的重试间隔。等待方不持连接，排队的重建再多也不会占满连接池。
 var lockPoll = 2 * time.Second
 
-var errLockBusy = agentErrors.New(agentErrors.CodeConflict, "重建索引锁被占用")
+var errLockBusy = agentErrors.New(agentErrors.KindConflict, "重建索引锁被占用")
 
 // ContentKey 是重建的幂等键：由嵌入模型与全部文本块决定。ingest 与审批触发的重建共用它，
 // 语料未变时谁先重建都得到同一集合，后来者不再重新嵌入；换嵌入模型则必定重建。
@@ -62,23 +62,23 @@ type Index struct {
 // NewIndex 连接 Qdrant（addr 形如 host:6334，gRPC）；pool 指向各实例共用的 Postgres，Rebuild 在其上取 advisory 锁。
 func NewIndex(ctx context.Context, addr, alias string, e retrieval.Embedder, pool *pgxpool.Pool) (*Index, error) {
 	if pool == nil {
-		return nil, agentErrors.New(agentErrors.CodeInvalidConfig, "文档索引需要 Postgres 连接池以串行化重建")
+		return nil, agentErrors.New(agentErrors.KindInvalidConfig, "文档索引需要 Postgres 连接池以串行化重建")
 	}
 	host, portStr, err := net.SplitHostPort(addr)
 	if err != nil {
-		return nil, agentErrors.Wrap(err, agentErrors.CodeInvalidConfig, "Qdrant 地址格式应为 host:port")
+		return nil, agentErrors.Wrap(err, agentErrors.KindInvalidConfig, "Qdrant 地址格式应为 host:port")
 	}
 	port, err := strconv.Atoi(portStr)
 	if err != nil {
-		return nil, agentErrors.Wrap(err, agentErrors.CodeInvalidConfig, "Qdrant 端口无效")
+		return nil, agentErrors.Wrap(err, agentErrors.KindInvalidConfig, "Qdrant 端口无效")
 	}
 	cli, err := qdrant.NewClient(&qdrant.Config{Host: host, Port: port})
 	if err != nil {
-		return nil, agentErrors.Wrap(err, agentErrors.CodeInternal, "创建 Qdrant 客户端失败")
+		return nil, agentErrors.Wrap(err, agentErrors.KindInternal, "创建 Qdrant 客户端失败")
 	}
 	if _, err := cli.HealthCheck(ctx); err != nil {
 		_ = cli.Close()
-		return nil, agentErrors.Wrap(err, agentErrors.CodeInternal, "连接 Qdrant 失败")
+		return nil, agentErrors.Wrap(err, agentErrors.KindInternal, "连接 Qdrant 失败")
 	}
 	return &Index{addr: addr, alias: alias, embedder: e, client: cli, pool: pool}, nil
 }
@@ -107,14 +107,14 @@ func keyHash(key string) string {
 func (x *Index) Current(ctx context.Context) (string, error) {
 	aliases, err := x.client.ListAliases(ctx)
 	if err != nil {
-		return "", agentErrors.Wrap(err, agentErrors.CodeInternal, "列出 Qdrant alias 失败")
+		return "", agentErrors.Wrap(err, agentErrors.KindInternal, "列出 Qdrant alias 失败")
 	}
 	for _, a := range aliases {
 		if a.AliasName == x.alias {
 			return a.CollectionName, nil
 		}
 	}
-	return "", agentErrors.New(agentErrors.CodeNotFound, fmt.Sprintf("索引 %s 不存在，请先运行 ka ingest", x.alias))
+	return "", agentErrors.New(agentErrors.KindNotFound, fmt.Sprintf("索引 %s 不存在，请先运行 ka ingest", x.alias))
 }
 
 // Rebuild 把 chunks 写入由 key 决定的新集合并切换 alias，返回新集合名。
@@ -122,14 +122,14 @@ func (x *Index) Current(ctx context.Context) (string, error) {
 // 并发调用（含其它进程）经 rebuildLock 依次执行；事务级锁在提交、回滚或连接断开时都会释放，进程崩溃也不会留下死锁。
 func (x *Index) Rebuild(ctx context.Context, key string, chunks []Chunk) (string, error) {
 	if len(chunks) == 0 {
-		return "", agentErrors.New(agentErrors.CodeInvalidInput, "语料为空，拒绝重建索引（避免用空集合替换线上索引）")
+		return "", agentErrors.New(agentErrors.KindInvalidInput, "语料为空，拒绝重建索引（避免用空集合替换线上索引）")
 	}
 	for {
 		var name string
 		err := pgx.BeginFunc(ctx, x.pool, func(tx pgx.Tx) error {
 			var got bool
 			if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock($1)`, rebuildLock).Scan(&got); err != nil {
-				return agentErrors.Wrap(err, agentErrors.CodeInternal, "获取重建索引锁失败")
+				return agentErrors.Wrap(err, agentErrors.KindInternal, "获取重建索引锁失败")
 			}
 			if !got {
 				return errLockBusy
@@ -157,7 +157,7 @@ func (x *Index) rebuild(ctx context.Context, tx pgx.Tx, key string, chunks []Chu
 	switch c, err := x.Current(ctx); {
 	case err == nil:
 		cur = c
-	case !agentErrors.IsCode(err, agentErrors.CodeNotFound):
+	case !agentErrors.IsKind(err, agentErrors.KindNotFound):
 		return "", err
 	}
 
@@ -170,10 +170,10 @@ func (x *Index) rebuild(ctx context.Context, tx pgx.Tx, key string, chunks []Chu
 			ops = append([]*qdrant.AliasOperations{qdrant.NewAliasDelete(x.alias)}, ops...)
 		}
 		if _, err := tx.Exec(ctx, `SELECT 1`); err != nil {
-			return "", agentErrors.Wrap(err, agentErrors.CodeInternal, "重建索引锁已丢失，放弃切换 alias")
+			return "", agentErrors.Wrap(err, agentErrors.KindInternal, "重建索引锁已丢失，放弃切换 alias")
 		}
 		if err := x.client.UpdateAliases(ctx, ops); err != nil {
-			return "", agentErrors.Wrap(err, agentErrors.CodeInternal, "切换 Qdrant alias 失败")
+			return "", agentErrors.Wrap(err, agentErrors.KindInternal, "切换 Qdrant alias 失败")
 		}
 	}
 	if err := x.dropStale(ctx, next); err != nil {
@@ -186,11 +186,11 @@ func (x *Index) rebuild(ctx context.Context, tx pgx.Tx, key string, chunks []Chu
 func (x *Index) write(ctx context.Context, name string, chunks []Chunk) error {
 	exists, err := x.client.CollectionExists(ctx, name)
 	if err != nil {
-		return agentErrors.Wrap(err, agentErrors.CodeInternal, "检查集合是否存在失败")
+		return agentErrors.Wrap(err, agentErrors.KindInternal, "检查集合是否存在失败")
 	}
 	if exists {
 		if err := x.client.DeleteCollection(ctx, name); err != nil {
-			return agentErrors.Wrap(err, agentErrors.CodeInternal, "删除残留集合失败")
+			return agentErrors.Wrap(err, agentErrors.KindInternal, "删除残留集合失败")
 		}
 	}
 	store, err := cq.NewQdrantVectorStore(ctx, cq.QdrantConfig{
@@ -221,7 +221,7 @@ func (x *Index) write(ctx context.Context, name string, chunks []Chunk) error {
 func (x *Index) dropStale(ctx context.Context, keep string) error {
 	names, err := x.client.ListCollections(ctx)
 	if err != nil {
-		return agentErrors.Wrap(err, agentErrors.CodeInternal, "列出 Qdrant 集合失败")
+		return agentErrors.Wrap(err, agentErrors.KindInternal, "列出 Qdrant 集合失败")
 	}
 	mine := regexp.MustCompile("^" + regexp.QuoteMeta(x.alias) + "_[0-9a-f]{12}$")
 	for _, n := range names {
@@ -230,14 +230,14 @@ func (x *Index) dropStale(ctx context.Context, keep string) error {
 		}
 		// 每次删除前重读 alias：即使锁被绕过、alias 已被别的重建切走，也不删线上集合。
 		cur, err := x.Current(ctx)
-		if err != nil && !agentErrors.IsCode(err, agentErrors.CodeNotFound) {
+		if err != nil && !agentErrors.IsKind(err, agentErrors.KindNotFound) {
 			return err
 		}
 		if n == cur {
 			continue
 		}
 		if err := x.client.DeleteCollection(ctx, n); err != nil {
-			return agentErrors.Wrap(err, agentErrors.CodeInternal, "删除旧集合 "+n+" 失败")
+			return agentErrors.Wrap(err, agentErrors.KindInternal, "删除旧集合 "+n+" 失败")
 		}
 	}
 	return nil

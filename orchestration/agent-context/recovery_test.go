@@ -10,7 +10,6 @@ import (
 	shared "github.com/kart-io/goagent/constants"
 	"github.com/kart-io/goagent/core/budget"
 	"github.com/kart-io/goagent/core/usage"
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
 )
@@ -114,7 +113,7 @@ func TestGeminiMalformedRecoveryCannotBypassRootBudget(t *testing.T) {
 		return malformedFrames(errors.New(`gemini: incomplete or blocked response (finish="MALFORMED_FUNCTION_CALL")`), false), nil
 	}}}
 	result, err := Run(context.Background(), Config{Mode: "pipeline", Dir: t.TempDir(), Client: client, MaxRequests: 1}, DefaultTask())
-	if !errors.Is(err, agentErrors.ErrModelBudgetExceeded) || calls != 1 || result.Requests != 1 || result.Usage.Root.ReservedRequests != 1 || result.Usage.Root.KnownTokens.TotalTokens != 7 {
+	if !errors.Is(err, budget.ErrModelBudgetExceeded) || calls != 1 || result.Requests != 1 || result.Usage.Root.ReservedRequests != 1 || result.Usage.Root.KnownTokens.TotalTokens != 7 {
 		t.Fatalf("recovery bypassed root budget or lost failure usage: calls=%d requests=%d tokens=%d err=%v", calls, result.Requests, result.Usage.Root.KnownTokens.TotalTokens, err)
 	}
 }

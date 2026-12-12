@@ -45,8 +45,14 @@ func nativeLoopGraph(ctx context.Context, store durable.Store, b *demoBackend, c
 		return nil, err
 	}
 	// 两个效果有先后依赖，恢复测试也按 A→B 的顺序注入崩溃，所以关闭同轮并发。
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope("native-loop").WithTools(dispatch.Tools()...).WithParallelToolCalls(1).WithMaxIterations(4).WithMaxTokens(modelMaxTokens).
-		WithTimeout(4 * modelTimeout).WithSystemPrompt(`You are testing a local simulated workflow. Call record_A once, then record_B once. Arguments must be exactly {"stage":"A"} for record_A and {"stage":"B"} for record_B. You may request both tools in the same turn in A,B order. After receiving both receipts, answer briefly with both exact receipt strings. Do not call a completed tool again. No external effects are available.`).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: `You are testing a local simulated workflow. Call record_A once, then record_B once. Arguments must be exactly {"stage":"A"} for record_A and {"stage":"B"} for record_B. You may request both tools in the same turn in A,B order. After receiving both receipts, answer briefly with both exact receipt strings. Do not call a completed tool again. No external effects are available.`,
+		Identity:     builder.IdentityConfig{DurableScope: "native-loop"},
+		Tools:        dispatch.Tools(),
+		Loop:         builder.LoopConfig{ParallelToolCalls: 1, MaxIterations: 4, Timeout: 4 * modelTimeout},
+		Model:        builder.ModelConfig{MaxTokens: modelMaxTokens},
+	})
 	if err != nil {
 		return nil, err
 	}

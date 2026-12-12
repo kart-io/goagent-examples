@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kart-io/goagent-examples/internal/livemodel/livemodeltest"
-	agentErrors "github.com/kart-io/goagent/errors"
+	coresession "github.com/kart-io/goagent/core/session"
 	"github.com/kart-io/goagent/memory"
 )
 
@@ -78,7 +78,7 @@ func TestLiveMemory(t *testing.T) {
 		tk := tk.ID
 		for _, scope := range []string{refundName, generalName} {
 			session := memorySession(tk, scope)
-			if _, err := e.host.memory.Sessions.Read(ctx, session, 0); errors.Is(err, agentErrors.ErrSessionNotFound) {
+			if _, err := e.host.memory.Sessions.Read(ctx, session, 0); errors.Is(err, coresession.ErrSessionNotFound) {
 				continue // 工单没派到该成员，没有会话
 			}
 			keys, err := sessionJobKeys(ctx, e, session)

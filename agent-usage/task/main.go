@@ -20,23 +20,32 @@ func run() budget.AttributionReport {
 		toolRuns.Add(1)
 		return "order found", nil // A local tool uses no model tokens itself.
 	})
-	researcher := demo.Must(builder.NewSimpleBuilder(demo.NewModel(
-		demo.ToolTurn(1, 0, "lookup_order"), demo.Answer(2, 1), // 4 tokens in total
-	)).WithAgentID("researcher").WithTools(demo.Dispatcher(lookup).Tools()...).WithMaxIterations(2).Build())
-	reviewer := demo.Must(builder.NewSimpleBuilder(demo.NewModel(demo.Answer(3, 2))).WithAgentID("reviewer").Build())
-	parent := demo.Must(builder.NewSimpleBuilder(demo.NewModel(
-		demo.ToolTurn(2, 1, "research", "review"), demo.Answer(4, 2), // parent Self = 9
-	)).WithAgentID("coordinator").WithTools(demo.Dispatcher(
-		demo.ChildTool("research", researcher), demo.ChildTool("review", reviewer),
-	).Tools()...).WithParallelToolCalls(2).WithMaxIterations(2).
-		WithUsageHook(func(_ context.Context, e budget.UsageEvent) {
-			notifications.Add(1)
-			// Live notification only. Do not add cumulative Root snapshots together.
-			fmt.Printf("hook agent=%s attempt_tokens=%d replay=%t committed=%t\n", e.Model.AgentID, e.Model.Tokens.TotalTokens, e.Model.Replayed, e.Model.AccountingCommitted)
-			if e.StatisticsError != nil {
-				fmt.Printf("statistics unavailable: %v\n", e.StatisticsError)
-			}
-		}).Build())
+	researcher := demo.Must(builder.Build(ctx, builder.Spec{
+		Client:   demo.NewModel(demo.ToolTurn(1, 0, "lookup_order"), demo.Answer(2, 1)), // 4 tokens in total
+		Identity: builder.IdentityConfig{AgentID: "researcher"},
+		Tools:    demo.Dispatcher(lookup).Tools(),
+		Loop:     builder.LoopConfig{MaxIterations: 2},
+	}))
+	reviewer := demo.Must(builder.Build(ctx, builder.Spec{
+		Client:   demo.NewModel(demo.Answer(3, 2)),
+		Identity: builder.IdentityConfig{AgentID: "reviewer"},
+	}))
+	parent := demo.Must(builder.Build(ctx, builder.Spec{
+		Client: demo.NewModel(demo.ToolTurn(2, 1, "research", "review"), demo.Answer(4, 2)), // parent Self = 9
+		Identity: builder.IdentityConfig{
+			AgentID: "coordinator",
+			UsageHook: func(_ context.Context, e budget.UsageEvent) {
+				notifications.Add(1)
+				// Live notification only. Do not add cumulative Root snapshots together.
+				fmt.Printf("hook agent=%s attempt_tokens=%d replay=%t committed=%t\n", e.Model.AgentID, e.Model.Tokens.TotalTokens, e.Model.Replayed, e.Model.AccountingCommitted)
+				if e.StatisticsError != nil {
+					fmt.Printf("statistics unavailable: %v\n", e.StatisticsError)
+				}
+			},
+		},
+		Tools: demo.Dispatcher(demo.ChildTool("research", researcher), demo.ChildTool("review", reviewer)).Tools(),
+		Loop:  builder.LoopConfig{ParallelToolCalls: 2, MaxIterations: 2},
+	}))
 	_, err := parent.AsRunnable().Invoke(ctx, "Analyze the order, review it, and summarize")
 	demo.Check(err)
 	// Query after task completion: this ledger snapshot is the final task total.

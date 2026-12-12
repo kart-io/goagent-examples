@@ -108,7 +108,7 @@ func TestRetrieverRequiresAlias(t *testing.T) {
 	if err == nil {
 		t.Fatal("alias 不存在时应报错")
 	}
-	if code := agentErrors.GetCode(err); code != agentErrors.CodeNotFound {
+	if code := agentErrors.KindOf(err); code != agentErrors.KindNotFound {
 		t.Errorf("错误码 = %v，期望 CodeNotFound（%v）", code, err)
 	}
 	if !strings.Contains(err.Error(), "先运行 ka ingest") {
@@ -296,7 +296,7 @@ func TestRebuildRejectsEmptyChunks(t *testing.T) {
 	}
 	for _, chunks := range [][]Chunk{nil, {}} {
 		_, err := e.idx.Rebuild(ctx, "k2", chunks)
-		if !agentErrors.IsCode(err, agentErrors.CodeInvalidInput) {
+		if !agentErrors.IsKind(err, agentErrors.KindInvalidInput) {
 			t.Fatalf("错误 = %v，期望 CodeInvalidInput", err)
 		}
 	}
@@ -521,7 +521,7 @@ func TestRebuildAbortsWhenLockLost(t *testing.T) {
 	if err := <-done; err == nil {
 		t.Fatal("失锁后 Rebuild 应返回错误")
 	}
-	if cur, err := e.idx.Current(ctx); !agentErrors.IsCode(err, agentErrors.CodeNotFound) {
+	if cur, err := e.idx.Current(ctx); !agentErrors.IsKind(err, agentErrors.KindNotFound) {
 		t.Fatalf("失锁后不应切换 alias，Current = %q, %v", cur, err)
 	}
 }

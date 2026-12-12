@@ -46,9 +46,8 @@ func reviewFactory(model *modelBackend) mg.Factory {
 			}{
 				{"route", func(_ context.Context, s reviewState) (reviewState, error) { return s, nil }},
 				{"ask", func(ctx context.Context, s reviewState) (reviewState, error) {
-					raw, err := durable.AwaitInput(ctx, "review-note", json.RawMessage(`{"prompt":"请补充发布说明"}`), func(raw json.RawMessage) error {
-						var answer string
-						if json.Unmarshal(raw, &answer) != nil || strings.TrimSpace(answer) == "" {
+					reply, err := durable.Await(ctx, durable.WaitToken[string]("review-note"), json.RawMessage(`{"prompt":"请补充发布说明"}`), func(answer string) error {
+						if strings.TrimSpace(answer) == "" {
 							return fmt.Errorf("发布说明必须是非空字符串")
 						}
 						return nil
@@ -56,8 +55,8 @@ func reviewFactory(model *modelBackend) mg.Factory {
 					if err != nil {
 						return s, err
 					}
-					err = json.Unmarshal(raw, &s.Reply)
-					return s, err
+					s.Reply = reply
+					return s, nil
 				}},
 				{"publish", func(ctx context.Context, s reviewState) (reviewState, error) {
 					switch s.Decision {

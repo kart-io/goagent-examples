@@ -14,11 +14,11 @@ import (
 	"github.com/kart-io/goagent-examples/orchestration/customer-service/support"
 	"github.com/kart-io/goagent/core"
 	"github.com/kart-io/goagent/core/durable"
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/multiagent"
 	"github.com/kart-io/goagent/tools"
 	"github.com/kart-io/goagent/workflow"
+	"github.com/kart-io/goagent/workflow/refund"
 )
 
 // sessionCleanupTimeout 是关闭退款 Agent 会话的上限，与 goagent multiagent 的会话清理时限一致。
@@ -49,7 +49,7 @@ func orderTool(l *ledger) (interfaces.Tool, error) {
 		WithFunction(func(ctx context.Context, args map[string]any) (any, error) {
 			id, _ := args["order_id"].(string)
 			o, err := l.order(ctx, id)
-			if errors.Is(err, agentErrors.ErrRefundNotFound) || (err == nil && o.CustomerID != customerFrom(ctx)) {
+			if errors.Is(err, refund.ErrRefundNotFound) || (err == nil && o.CustomerID != customerFrom(ctx)) {
 				return "未找到该订单", nil
 			}
 			if err != nil {
@@ -104,24 +104,25 @@ func validateAsk(raw json.RawMessage) error {
 // concurrentAsk 声明追问可与同轮其他调用并发执行：askGate 保证只有一个追问进入等待，其余立即返回。
 type concurrentAsk struct{ *tools.FunctionTool }
 
-func (concurrentAsk) SupportsConcurrentCalls() bool { return true }
+func (c concurrentAsk) Descriptor() interfaces.ToolMetadata {
+	m := c.FunctionTool.Descriptor()
+	m.ConcurrentSafe = true
+	m.Interruptible = true
+	m.IntentVersion = "ask-customer-v1"
+	return m
+}
 
-// askTool 是可中断工具：调用 durable.AwaitInput 暂停，续跑时整体重新执行。只允许一次尝试，
+// askTool 是可中断工具：调用 durable.Await 暂停，续跑时整体重新执行。只允许一次尝试，
 // 崩溃留下的 pending 无法自动恢复，由宿主按运行失败转人工。
 func askTool(gate *askGate) (interfaces.Tool, error) {
 	tool, err := tools.NewFunctionToolBuilder(askInterrupt).WithDescription("向客户追问一个问题并等待回答").
 		WithArgsSchema(`{"type":"object","properties":{"question":{"type":"string"}},"required":["question"],"additionalProperties":false}`).
-		WithInterruptible("ask-customer-v1").
 		WithFunction(func(ctx context.Context, args map[string]any) (any, error) {
 			if !gate.enter() {
 				return "已有未回答的追问，请等待客户回复后再问", nil
 			}
 			question, _ := args["question"].(string)
-			info, err := json.Marshal(map[string]string{"question": question})
-			if err != nil {
-				return nil, err
-			}
-			raw, err := durable.AwaitInput(ctx, askInterrupt, info, validateAsk)
+			raw, err := durable.Await(ctx, durable.WaitToken[json.RawMessage](askInterrupt), map[string]string{"question": question}, validateAsk)
 			if err != nil {
 				return nil, err
 			}
@@ -267,12 +268,9 @@ func refundMember(desk *refundDesk, client *livemodel.Client, mm *memberMemory) 
 		if reg.Verdict.Disputed {
 			key := durable.ChildKey(workflow.DurableKey(ctx), "interrupt/"+reviewInterrupt)
 			ctx = withReviewKey(ctx, key)
-			info, err := json.Marshal(reviewInfo{RequestID: rc.RequestID, OrderID: rc.OrderID, AmountCents: rc.AmountCents, Currency: reg.Request.Currency,
-				Submitter: t.Submitter, Reasons: reg.Verdict.Reasons, ReviewDeadline: reg.ReviewDeadline})
-			if err != nil {
-				return t, err
-			}
-			raw, err := durable.AwaitInput(ctx, reviewInterrupt, info, validateReview)
+			info := reviewInfo{RequestID: rc.RequestID, OrderID: rc.OrderID, AmountCents: rc.AmountCents, Currency: reg.Request.Currency,
+				Submitter: t.Submitter, Reasons: reg.Verdict.Reasons, ReviewDeadline: reg.ReviewDeadline}
+			raw, err := durable.Await(ctx, durable.WaitToken[json.RawMessage](reviewInterrupt), info, validateReview)
 			if err != nil {
 				return t, err
 			}

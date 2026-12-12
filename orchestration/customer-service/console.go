@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/kart-io/goagent-examples/orchestration/customer-service/support"
-	"github.com/kart-io/goagent/multiagent"
 )
 
 // ConversationEntry 是对话中的一条：客户消息或发给客户的通知。
@@ -105,7 +104,7 @@ func (h *Host) Tickets(ctx context.Context, customerID string) ([]TicketSummary,
 }
 
 // AgentTurns 返回工单当前运行检查点中各 Agent 的处理轮次；运行尚无检查点时为空。
-func (h *Host) AgentTurns(ctx context.Context, ticketID string) ([]multiagent.Turn, error) {
+func (h *Host) AgentTurns(ctx context.Context, ticketID string) ([]AgentTurn, error) {
 	row, err := h.ticket(ctx, h.ledger.db, ticketID)
 	if err != nil {
 		return nil, err
@@ -114,12 +113,12 @@ func (h *Host) AgentTurns(ctx context.Context, ticketID string) ([]multiagent.Tu
 	defer cancel()
 	snap, err := h.graph.Snapshot(readCtx, row.RunID)
 	if errors.Is(err, os.ErrNotExist) {
-		return []multiagent.Turn{}, nil
+		return []AgentTurn{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return append([]multiagent.Turn{}, snap.State.Turns...), nil
+	return append([]AgentTurn{}, snap.State.Turns...), nil
 }
 
 // ReplyResult 是一次人工回复的结果。

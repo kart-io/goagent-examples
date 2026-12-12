@@ -166,8 +166,13 @@ func checkScreen(text string, batch []Workload) (map[string]string, error) {
 }
 
 func screen(ctx context.Context, client *livemodel.Client, n int, batch []Workload) (map[string]string, error) {
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope(fmt.Sprintf("screen-%d", n)).WithSystemPrompt(screenPrompt).
-		WithMaxIterations(1).WithMaxTokens(reviewMaxTokens).WithTimeout(2 * livemodel.RequestTimeout).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: screenPrompt,
+		Identity:     builder.IdentityConfig{DurableScope: fmt.Sprintf("screen-%d", n)},
+		Loop:         builder.LoopConfig{MaxIterations: 1, Timeout: 2 * livemodel.RequestTimeout},
+		Model:        builder.ModelConfig{MaxTokens: reviewMaxTokens},
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -183,9 +188,14 @@ type counters struct{ created, closed atomic.Int64 }
 
 // deepTool 每次调用新建一个深评子 Agent（独立会话），参数只有 id，深评输入由宿主按可信数据生成。
 func deepTool(client *livemodel.Client, c *counters) (interfaces.Tool, error) {
-	return tools.NewRunnableToolFactory(func(context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
-		agent, err := builder.NewSimpleBuilder(client).WithDurableScope("deep").WithSystemPrompt(deepPrompt).
-			WithSessionID("deep/" + uuid.NewString()).WithMaxIterations(1).WithMaxTokens(reviewMaxTokens).Build()
+	return tools.NewRunnableToolFactory(func(ctx context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
+		agent, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: deepPrompt,
+			Identity:     builder.IdentityConfig{DurableScope: "deep", SessionID: "deep/" + uuid.NewString()},
+			Loop:         builder.LoopConfig{MaxIterations: 1},
+			Model:        builder.ModelConfig{MaxTokens: reviewMaxTokens},
+		})
 		if err != nil {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 		}

@@ -247,9 +247,14 @@ func (l *lookups) investigate(ctx context.Context, s *Lookup, in lookupInput) (R
 	if err != nil {
 		return Report{}, err
 	}
-	agent, err := builder.NewSimpleBuilder(l.client).WithDurableScope("lookup").WithSessionID("lookup/" + in.Focus + "/" + uuid.NewString()).
-		WithSystemPrompt(fmt.Sprintf(childPrompt, in.Focus, name, strings.Join(Downstreams, "、"))).
-		WithTools(scoped...).WithEmptyAnswerRetries(1).WithMaxIterations(4).WithMaxTokens(livemodel.MaxTokens).WithTimeout(5 * livemodel.RequestTimeout).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       l.client,
+		SystemPrompt: fmt.Sprintf(childPrompt, in.Focus, name, strings.Join(Downstreams, "、")),
+		Identity:     builder.IdentityConfig{DurableScope: "lookup", SessionID: "lookup/" + in.Focus + "/" + uuid.NewString()},
+		Tools:        scoped,
+		Loop:         builder.LoopConfig{EmptyAnswerRetries: 1, MaxIterations: 4, Timeout: 5 * livemodel.RequestTimeout},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+	})
 	if err != nil {
 		return Report{}, err
 	}
@@ -360,8 +365,14 @@ func run(ctx context.Context, client *livemodel.Client, dir string, opt options)
 	if err != nil {
 		return out, err
 	}
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope("lead").WithSystemPrompt(parentPrompt).
-		WithTools(dispatched...).WithParallelToolCalls(MaxParallel).WithReturnDirectTools(opscase.SubmitTool).WithEmptyAnswerRetries(1).WithMaxIterations(7).WithMaxTokens(livemodel.MaxTokens).WithTimeout(20 * livemodel.RequestTimeout).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: parentPrompt,
+		Identity:     builder.IdentityConfig{DurableScope: "lead"},
+		Tools:        dispatched,
+		Loop:         builder.LoopConfig{ParallelToolCalls: MaxParallel, ReturnDirectTools: []string{opscase.SubmitTool}, EmptyAnswerRetries: 1, MaxIterations: 7, Timeout: 20 * livemodel.RequestTimeout},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+	})
 	if err != nil {
 		return out, err
 	}

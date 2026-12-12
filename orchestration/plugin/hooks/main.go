@@ -20,6 +20,7 @@ import (
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
 	"github.com/kart-io/goagent/plugin"
+	"github.com/kart-io/goagent/tools"
 )
 
 const question = "我是 13800138000，订单什么时候到？"
@@ -87,21 +88,27 @@ func run(ctx context.Context, model llm.ToolStreamClient) (result, error) {
 		shop.Redact("1.0.0"),
 		shop.Static("retry", "1.0.0", plugin.Contribution{
 			MaxRecoveries: 2,
-			RequestErrors: []builder.RequestErrorHook{func(ctx context.Context, f *builder.RequestFailure) (builder.RequestErrorDecision, error) {
-				d, err := retry(ctx, f)
-				if d.Action == builder.RequestRetry {
-					retries.Add(1)
-				}
-				return d, err
+			RequestErrors: []builder.HookRule[builder.RequestErrorHook]{{
+				Spec: tools.HookSpec{Name: "retry"},
+				Hook: func(ctx context.Context, f *builder.RequestFailure) (builder.RequestErrorDecision, error) {
+					d, err := retry(ctx, f)
+					if d.Action == builder.RequestRetry {
+						retries.Add(1)
+					}
+					return d, err
+				},
 			}},
 		}),
 		shop.Static("verify", "1.0.0", plugin.Contribution{
-			TurnStopping: []builder.TurnStoppingHook{func(_ context.Context, s *builder.Stopping) (string, error) {
-				if orderID.MatchString(s.Answer) {
-					return "", nil
-				}
-				continued.Add(1)
-				return "回答中必须给出订单号。", nil
+			TurnStopping: []builder.HookRule[builder.TurnStoppingHook]{{
+				Spec: tools.HookSpec{Name: "verify"},
+				Hook: func(_ context.Context, s *builder.Stopping) (string, error) {
+					if orderID.MatchString(s.Answer) {
+						return "", nil
+					}
+					continued.Add(1)
+					return "回答中必须给出订单号。", nil
+				},
 			}},
 		}),
 		shop.Static("audit", "1.0.0", plugin.Contribution{
@@ -115,11 +122,15 @@ func run(ctx context.Context, model llm.ToolStreamClient) (result, error) {
 		return result{}, err
 	}
 	defer func() { _ = host.Stop(context.Background()) }()
-	b := builder.NewSimpleBuilder(model).WithSystemPrompt("你是电商客服。").WithMaxIterations(6)
-	if err := plugin.Install(ctx, b, host); err != nil {
+	spec, err := plugin.Compose(ctx, host, builder.Spec{
+		Client:       model,
+		SystemPrompt: "你是电商客服。",
+		Loop:         builder.LoopConfig{MaxIterations: 6},
+	})
+	if err != nil {
 		return result{}, err
 	}
-	agent, err := b.Build()
+	agent, err := builder.Build(ctx, spec)
 	if err != nil {
 		return result{}, err
 	}

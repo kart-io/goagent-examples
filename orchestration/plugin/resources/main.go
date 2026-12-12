@@ -154,11 +154,15 @@ func run(ctx context.Context, model llm.ToolStreamClient, failAudit bool) (resul
 	if err := host.Start(ctx); err != nil {
 		return result{Events: ev.all(), InventoryClosed: inv.inv != nil && inv.inv.closed.Load()}, err
 	}
-	b := builder.NewSimpleBuilder(model).WithSystemPrompt("你是商品顾问。").WithMaxIterations(4)
-	if err := plugin.Install(ctx, b, host); err != nil {
+	spec, err := plugin.Compose(ctx, host, builder.Spec{
+		Client:       model,
+		SystemPrompt: "你是商品顾问。",
+		Loop:         builder.LoopConfig{MaxIterations: 4},
+	})
+	if err != nil {
 		return result{}, errors.Join(err, host.Stop(context.Background()))
 	}
-	agent, err := b.Build()
+	agent, err := builder.Build(ctx, spec)
 	if err != nil {
 		return result{}, errors.Join(err, host.Stop(context.Background()))
 	}

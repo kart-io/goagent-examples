@@ -113,16 +113,22 @@ func runCase(host context.Context, name string, clients map[string]llm.ToolStrea
 			return map[string]any{"order_id": "synthetic-order", "status": "paid"}, nil
 		}
 	})
-	build := func(id, platform, system string, ts ...interfaces.Tool) *builder.SimpleAgent {
-		return demo.Must(builder.NewSimpleBuilder(models[platform]).WithAgentID(id).WithDurableScope(id).WithSystemPrompt(system).
-			WithTools(demo.Dispatcher(ts...).Tools()...).WithParallelToolCalls(2).WithMaxIterations(4).WithMaxTokens(2048).Build())
+	build := func(id, platform, system string, ts ...interfaces.Tool) *builder.ConfigurableAgent {
+		return demo.Must(builder.Build(ctx, builder.Spec{
+			Client:       models[platform],
+			SystemPrompt: system,
+			Identity:     builder.IdentityConfig{AgentID: id, DurableScope: id},
+			Tools:        demo.Dispatcher(ts...).Tools(),
+			Loop:         builder.LoopConfig{ParallelToolCalls: 2, MaxIterations: 4},
+			Model:        builder.ModelConfig{MaxTokens: 2048},
+		}))
 	}
-	var entry *builder.SimpleAgent
+	var entry *builder.ConfigurableAgent
 	switch name {
 	case "mixed-replay":
 		researcher := build("researcher", "deepseek", `Call lookup_order exactly once with {"order_id":"synthetic-order"}, then reply only with the status.`, lookup)
 		reviewer := build("reviewer", "minimax", "Review the synthetic order and reply approved in one word.")
-		child := func(name string, a *builder.SimpleAgent) interfaces.Tool {
+		child := func(name string, a *builder.ConfigurableAgent) interfaces.Tool {
 			return demo.Must(tools.NewRunnableTool(a.AsRunnable(), tools.RunnableToolConfig[any, *builder.AgentOutput]{Name: name, Description: "Delegate synthetic-order", Version: "usage-cases", ModelInvoking: true, ArgsSchema: taskSchema,
 				Decode: func(args map[string]any) (any, error) { return "Complete task for " + args["task"].(string), nil }, Encode: func(o *builder.AgentOutput) (any, error) { return o.Result, nil }}))
 		}

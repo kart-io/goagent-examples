@@ -122,7 +122,7 @@ func taxTool(c *counters) interfaces.Tool {
 
 // expertTool 每次调用新建财务专家：独立会话、独立 Dispatcher（除非测试要求共享）。
 func expertTool(client *livemodel.Client, c *counters, opt options, shared *[]interfaces.Tool) (interfaces.Tool, error) {
-	return tools.NewRunnableToolFactory(func(context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
+	return tools.NewRunnableToolFactory(func(ctx context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
 		var expertTools []interfaces.Tool
 		if opt.shareDispatcher {
 			expertTools = *shared
@@ -135,8 +135,14 @@ func expertTool(client *livemodel.Client, c *counters, opt options, shared *[]in
 				return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 			}
 		}
-		agent, err := builder.NewSimpleBuilder(client).WithDurableScope("expert").WithSystemPrompt(expertPrompt).
-			WithSessionID("expert/" + uuid.NewString()).WithTools(expertTools...).WithMaxIterations(4).WithMaxTokens(livemodel.MaxTokens).Build()
+		agent, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: expertPrompt,
+			Identity:     builder.IdentityConfig{DurableScope: "expert", SessionID: "expert/" + uuid.NewString()},
+			Tools:        expertTools,
+			Loop:         builder.LoopConfig{MaxIterations: 4},
+			Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+		})
 		if err != nil {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 		}
@@ -203,8 +209,14 @@ func run(ctx context.Context, client *livemodel.Client, dir string, opt options)
 		return out, err
 	}
 	shared = dispatched[1:]
-	manager, err := builder.NewSimpleBuilder(client).WithDurableScope("manager").WithSystemPrompt(managerPrompt).
-		WithTools(dispatched[0]).WithMaxIterations(3).WithMaxTokens(livemodel.MaxTokens).WithTimeout(6 * livemodel.RequestTimeout).Build()
+	manager, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: managerPrompt,
+		Identity:     builder.IdentityConfig{DurableScope: "manager"},
+		Tools:        []interfaces.Tool{dispatched[0]},
+		Loop:         builder.LoopConfig{MaxIterations: 3, Timeout: 6 * livemodel.RequestTimeout},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+	})
 	if err != nil {
 		return out, err
 	}

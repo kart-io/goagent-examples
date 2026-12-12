@@ -21,6 +21,7 @@ import (
 	mg "github.com/kart-io/goagent/management"
 	"github.com/kart-io/goagent/management/protocol"
 	mcpremote "github.com/kart-io/goagent/mcp/remote"
+	"github.com/kart-io/goagent/tools"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -421,7 +422,7 @@ func (d *demoClient) remoteAgent(ctx context.Context) (protocol.TaskView, error)
 	if err != nil {
 		return protocol.TaskView{}, err
 	}
-	out, err := tool.Invoke(ctx, &interfaces.ToolInput{Args: map[string]any{"action": "send", "message_id": uuid.NewString(), "input": map[string]any{"scenario": "echo", "message": "来自调用方的业务请求"}}})
+	out, err := tool.Invoke(tools.WithSessionID(ctx, "demo-remote-session"), &interfaces.ToolInput{Args: map[string]any{"action": "send", "input": map[string]any{"scenario": "echo", "message": "来自调用方的业务请求"}}})
 	if err != nil {
 		return protocol.TaskView{}, err
 	}

@@ -89,10 +89,15 @@ func run(ctx context.Context, dir string) (result, error) {
 		return out, err
 	}
 	mem := session.NewMemoryStore()
-	childTool, err := tools.NewRunnableToolFactory(func(context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
+	childTool, err := tools.NewRunnableToolFactory(func(ctx context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
 		created.Add(1)
 		model := &demomodel.Model{Calls: &calls, Respond: func(*llm.CompletionRequest) llm.StreamChunk { return llm.StreamChunk{Content: "政策允许退款"} }}
-		child, e := builder.NewSimpleBuilder(model).WithDurableScope("policy").WithSystemPrompt("仅检查政策；父历史不传入").WithSessionLog(mem).WithSessionID("policy/" + uuid.NewString()).Build()
+		child, e := builder.Build(ctx, builder.Spec{
+			Client:       model,
+			SystemPrompt: "仅检查政策；父历史不传入",
+			Identity:     builder.IdentityConfig{DurableScope: "policy", SessionID: "policy/" + uuid.NewString()},
+			Context:      builder.ContextConfig{SessionLog: mem},
+		})
 		if e != nil {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, e
 		}
@@ -135,7 +140,13 @@ func run(ctx context.Context, dir string) (result, error) {
 			return llm.StreamChunk{Content: "批准退款：满足期限与政策。"}
 		}
 	}}
-	agent, err := builder.NewSimpleBuilder(model).WithDurableScope("order-review").WithTools(business...).WithMaxIterations(4).WithOffload(offload).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:   model,
+		Identity: builder.IdentityConfig{DurableScope: "order-review"},
+		Tools:    business,
+		Loop:     builder.LoopConfig{MaxIterations: 4},
+		Context:  builder.ContextConfig{Offloads: []*contextpolicy.Offload{offload}},
+	})
 	if err != nil {
 		return out, err
 	}

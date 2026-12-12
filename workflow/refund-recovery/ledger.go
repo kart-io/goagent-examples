@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/kart-io/goagent/codec/json"
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/workflow/refund"
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -121,7 +120,7 @@ type ledgerTx struct{ *sql.Tx }
 
 func notFound(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
-		return agentErrors.ErrRefundNotFound
+		return refund.ErrRefundNotFound
 	}
 	return err
 }
@@ -172,6 +171,9 @@ func (l *refundLedger) service() *refund.Service {
 				return fmt.Errorf("refund does not satisfy the synthetic policy")
 			}
 			return nil
+		},
+		Issuer: func(_ context.Context, _ string, req refund.Request) (string, error) {
+			return "rcpt-" + req.RequestID, nil
 		},
 	}
 }

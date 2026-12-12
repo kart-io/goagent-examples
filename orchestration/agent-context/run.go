@@ -73,14 +73,14 @@ func (h *host) graph(ctx context.Context, parallel bool) ([]Accepted, error) {
 			}
 			branches = append(branches, workflow.Branch[tripState]{Name: role, Run: r.Invoke})
 		}
-		err := g.AddParallel("experts", workflow.ParallelConfig[tripState]{Branches: branches, Clone: func(s tripState) tripState { return clone(s) }, Merge: func(_ context.Context, s tripState, out []tripState) (tripState, error) {
+		err := g.AddParallel("experts", workflow.ParallelConfig[tripState]{Branches: branches, Clone: func(s tripState) tripState { return clone(s) }, Merge: func(_ context.Context, s tripState, out []workflow.BranchResult[tripState]) (tripState, error) {
 			// AddParallel supplies registration order and never calls Merge after execution failure.
 			s.Reports = nil
 			for _, branch := range out {
-				if len(branch.Reports) != 1 {
+				if len(branch.Value.Reports) != 1 {
 					return s, fmt.Errorf("missing branch result")
 				}
-				a := branch.Reports[0]
+				a := branch.Value.Reports[0]
 				if !h.current(a) {
 					return s, fmt.Errorf("branch superseded")
 				}

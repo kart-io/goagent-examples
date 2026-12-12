@@ -63,9 +63,9 @@ func articleGraph(ctx context.Context, store durable.Store, backend *demoBackend
 				return s, ctx.Err()
 			}},
 		}, Clone: func(s articleState) articleState { return s },
-		Merge: func(_ context.Context, s articleState, results []articleState) (articleState, error) {
-			s.Safety, s.Quality = results[0].Safety, results[1].Quality
-			s.ModelReview = results[0].ModelReview
+		Merge: func(_ context.Context, s articleState, results []workflow.BranchResult[articleState]) (articleState, error) {
+			s.Safety, s.Quality = results[0].Value.Safety, results[1].Value.Quality
+			s.ModelReview = results[0].Value.ModelReview
 			s.Receipt = ""
 			switch {
 			case s.Safety == "block":

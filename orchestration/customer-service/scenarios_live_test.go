@@ -499,7 +499,7 @@ func supersedeChain(get func(id string) (memory.Record, error), id string) (supe
 		}
 		seen[id] = true
 		r, err := get(id)
-		if agentErrors.IsCode(err, agentErrors.CodeStoreNotFound) {
+		if agentErrors.IsKind(err, agentErrors.KindNotFound) {
 			w.broken = fmt.Sprintf("链 %s 中记录 %s 不存在", w.start, id)
 			return w, nil
 		}
@@ -531,7 +531,7 @@ func TestSupersedeChain(t *testing.T) {
 		}
 		r, ok := recs[id]
 		if !ok {
-			return memory.Record{}, agentErrors.New(agentErrors.CodeStoreNotFound, "记录不存在")
+			return memory.Record{}, agentErrors.New(agentErrors.KindNotFound, "记录不存在")
 		}
 		return r, nil
 	}

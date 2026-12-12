@@ -10,7 +10,6 @@ import (
 	"github.com/kart-io/goagent/codec/json"
 	"github.com/kart-io/goagent/constants"
 	"github.com/kart-io/goagent/core/durable"
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/tools"
 	"github.com/kart-io/goagent/workflow"
@@ -79,7 +78,9 @@ func newRefundGraph(ctx context.Context, store durable.Store, ledger *refundLedg
 				return s, ctx.Err()
 			}},
 		}, Clone: func(s refundState) refundState { return s },
-		Merge: func(_ context.Context, _ refundState, out []refundState) (refundState, error) { return out[0], nil },
+		Merge: func(_ context.Context, _ refundState, out []workflow.BranchResult[refundState]) (refundState, error) {
+			return out[0].Value, nil
+		},
 	}); err != nil {
 		return nil, err
 	}
@@ -149,7 +150,7 @@ func runGraphCLI(ctx context.Context, store durable.Store, ledger *refundLedger,
 	}
 	snapshot, err := run.Run(ctx, id, initial, key)
 	status := "completed"
-	if errors.Is(err, agentErrors.ErrApprovalRequired) {
+	if errors.Is(err, durable.ErrApprovalRequired) {
 		status = "approval_required"
 	} else if err != nil {
 		return err

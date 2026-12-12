@@ -146,8 +146,14 @@ func Run(ctx context.Context, client *livemodel.Client, dir string) (Result, err
 	if err != nil {
 		return out, err
 	}
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope("rca").WithSystemPrompt(systemPrompt).
-		WithTools(dispatched...).WithParallelToolCalls(4).WithReturnDirectTools(opscase.SubmitTool).WithEmptyAnswerRetries(1).WithMaxIterations(9).WithMaxTokens(livemodel.MaxTokens).WithTimeout(10 * livemodel.RequestTimeout).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: systemPrompt,
+		Identity:     builder.IdentityConfig{DurableScope: "rca"},
+		Tools:        dispatched,
+		Loop:         builder.LoopConfig{ParallelToolCalls: 4, ReturnDirectTools: []string{opscase.SubmitTool}, EmptyAnswerRetries: 1, MaxIterations: 9, Timeout: 10 * livemodel.RequestTimeout},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+	})
 	if err != nil {
 		return out, err
 	}

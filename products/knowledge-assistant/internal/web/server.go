@@ -38,7 +38,7 @@ const (
 func ActorFromRequest(r *http.Request) (mg.Actor, error) {
 	name, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || !userName.MatchString(name) {
-		return mg.Actor{}, agentErrors.ErrManagementUnauthenticated
+		return mg.Actor{}, mg.ErrManagementUnauthenticated
 	}
 	return mg.Actor{TenantID: name, Subject: name}, nil
 }
@@ -147,7 +147,7 @@ func (h *handler) sources(w http.ResponseWriter, r *http.Request, _ mg.Actor) er
 		return nil
 	}
 	ret, err := h.idx.Retriever(r.Context(), sourcesK)
-	if agentErrors.IsCode(err, agentErrors.CodeNotFound) {
+	if agentErrors.IsKind(err, agentErrors.KindNotFound) {
 		writeProblem(w, http.StatusNotFound, "index_missing", "文档索引不存在，请先运行 ka ingest")
 		return nil
 	}
@@ -185,22 +185,21 @@ var problems = []struct {
 	code    string
 	message string
 }{
-	{is(agentErrors.ErrManagementUnauthenticated), http.StatusUnauthorized, "unauthenticated", "需要认证"},
-	{is(agentErrors.ErrManagementForbidden), http.StatusForbidden, "forbidden", "没有操作权限"},
-	{is(agentErrors.ErrManagementNotFound), http.StatusNotFound, "not_found", "资源不存在"},
-	{code(agentErrors.CodeStoreNotFound), http.StatusNotFound, "not_found", "资源不存在"},
-	{code(agentErrors.CodeNotFound), http.StatusNotFound, "not_found", "资源不存在"},
-	{is(agentErrors.ErrManagementUnavailable), http.StatusServiceUnavailable, "unavailable", "依赖暂不可用"},
-	{is(agentErrors.ErrManagementBusy), http.StatusServiceUnavailable, "busy", "容量已满，请稍后重试"},
-	{is(agentErrors.ErrManagementConflict), http.StatusConflict, "conflict", "修订号、状态或幂等内容冲突"},
-	{is(agentErrors.ErrManagementInvalid), http.StatusBadRequest, "invalid_request", "请求参数无效"},
-	{code(agentErrors.CodeInvalidInput), http.StatusBadRequest, "invalid_request", "请求参数无效"},
+	{is(mg.ErrManagementUnauthenticated), http.StatusUnauthorized, "unauthenticated", "需要认证"},
+	{is(mg.ErrManagementForbidden), http.StatusForbidden, "forbidden", "没有操作权限"},
+	{is(mg.ErrManagementNotFound), http.StatusNotFound, "not_found", "资源不存在"},
+	{kind(agentErrors.KindNotFound), http.StatusNotFound, "not_found", "资源不存在"},
+	{is(mg.ErrManagementUnavailable), http.StatusServiceUnavailable, "unavailable", "依赖暂不可用"},
+	{is(mg.ErrManagementBusy), http.StatusServiceUnavailable, "busy", "容量已满，请稍后重试"},
+	{is(mg.ErrManagementConflict), http.StatusConflict, "conflict", "修订号、状态或幂等内容冲突"},
+	{is(mg.ErrManagementInvalid), http.StatusBadRequest, "invalid_request", "请求参数无效"},
+	{kind(agentErrors.KindInvalidInput), http.StatusBadRequest, "invalid_request", "请求参数无效"},
 }
 
 func is(target error) func(error) bool { return func(err error) bool { return errors.Is(err, target) } }
 
-func code(c agentErrors.ErrorCode) func(error) bool {
-	return func(err error) bool { return agentErrors.IsCode(err, c) }
+func kind(k agentErrors.Kind) func(error) bool {
+	return func(err error) bool { return agentErrors.IsKind(err, k) }
 }
 
 func problem(w http.ResponseWriter, r *http.Request, err error) {

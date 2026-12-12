@@ -270,8 +270,12 @@ func (c *agentCase) run(t *testing.T, dir string) (string, error) {
 	}, tools.DispatchConfig{OnResult: onResult})
 	require.NoError(t, err)
 	client := livemodel.Wrap(&demomodel.Model{Calls: &c.calls, Respond: c.respond}, livemodel.Config{Provider: "scripted", Model: "v1"})
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope("case").WithTools(ts...).WithReturnDirectTools(SubmitTool).
-		WithParallelToolCalls(c.parallel).WithMaxIterations(3).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:   client,
+		Identity: builder.IdentityConfig{DurableScope: "case"},
+		Tools:    ts,
+		Loop:     builder.LoopConfig{ReturnDirectTools: []string{SubmitTool}, ParallelToolCalls: c.parallel, MaxIterations: 3},
+	})
 	require.NoError(t, err)
 	out, err := agent.AsRunnable().Invoke(ctx, "查")
 	if err != nil {

@@ -15,7 +15,6 @@ import (
 	"github.com/kart-io/goagent/core"
 	"github.com/kart-io/goagent/core/durable"
 	"github.com/kart-io/goagent/core/session"
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/memory"
 	"github.com/kart-io/goagent/multiagent"
@@ -54,11 +53,17 @@ type RefundCase struct {
 	Reasons     []string `json:"reasons,omitempty"`
 }
 
+// AgentTurn records one agent output in the ticket history.
+type AgentTurn struct {
+	Agent  string `json:"agent"`
+	Output string `json:"output"`
+}
+
 // Ticket 是图的状态。只用导出字段：持久图会对它做 JSON 往返。
 type Ticket struct {
 	TicketID, CustomerID, Submitter string
 	Input                           string
-	Turns                           []multiagent.Turn
+	Turns                           []AgentTurn
 	Route                           string // 分流结果；解析失败时为空，由 Next 返回 ErrInvalidRoute
 	Intent                          string
 	Solutions                       []support.Solution
@@ -77,7 +82,7 @@ type triageDecision struct {
 type ticketView struct {
 	Input     string             `json:"input"`
 	Intent    string             `json:"intent,omitempty"`
-	Turns     []multiagent.Turn  `json:"turns,omitempty"`
+	Turns     []AgentTurn        `json:"turns,omitempty"`
 	Solutions []support.Solution `json:"solutions,omitempty"`
 	Refund    *RefundCase        `json:"refund,omitzero"`
 }
@@ -90,7 +95,7 @@ func render(t Ticket) (any, error) {
 
 // appendTurn 追加一轮；Clip 保证分配新数组，不改写共享的底层数组。
 func appendTurn(t Ticket, agent, output string) Ticket {
-	t.Turns = append(slices.Clip(t.Turns), multiagent.Turn{Agent: agent, Output: output})
+	t.Turns = append(slices.Clip(t.Turns), AgentTurn{Agent: agent, Output: output})
 	return t
 }
 
@@ -113,7 +118,7 @@ func resultText(o *builder.AgentOutput) string {
 // human 不需要成员结论：客户原话诱导出的转人工最多多一次人工跟进，不会把模型回复发给客户。
 func parseTriage(t Ticket, o *builder.AgentOutput) (Ticket, error) {
 	text := resultText(o)
-	concluded := slices.ContainsFunc(t.Turns, func(turn multiagent.Turn) bool { return turn.Agent != triageName })
+	concluded := slices.ContainsFunc(t.Turns, func(turn AgentTurn) bool { return turn.Agent != triageName })
 	last := ""
 	if n := len(t.Turns); n > 0 {
 		last = t.Turns[n-1].Agent
@@ -141,7 +146,7 @@ func parseTriage(t Ticket, o *builder.AgentOutput) (Ticket, error) {
 // nextRoute 是纯函数；Route 为空时返回包装 ErrInvalidRoute 的错误，经 GuardRoute 进入 Fallback。
 func nextRoute(_ context.Context, t Ticket) (string, error) {
 	if t.Route == "" {
-		return "", fmt.Errorf("%w：分流输出无法解析", agentErrors.ErrInvalidRoute)
+		return "", fmt.Errorf("%w：分流输出无法解析", multiagent.ErrInvalidRoute)
 	}
 	return t.Route, nil
 }
@@ -217,7 +222,12 @@ func memorySession(ticketID, scope string) string { return ticketID + ":" + scop
 // mm 非 nil 时会话记入日志 <工单ID>:<scope>，同一工单的同一成员跨轮次共用，抽取任务按轮次登记在宿主绑定的命名空间。
 func agentFactory(client *livemodel.Client, scope, prompt string, iterations int, newTools func() ([]interfaces.Tool, error), mm *memberMemory) multiagent.AgentFactory {
 	return func(ctx context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
-		b := builder.NewSimpleBuilder(client).WithAgentID(scope).WithDurableScope(scope).WithSystemPrompt(prompt).WithMaxIterations(iterations)
+		spec := builder.Spec{
+			Client:       client,
+			SystemPrompt: prompt,
+			Identity:     builder.IdentityConfig{AgentID: scope, DurableScope: scope},
+			Loop:         builder.LoopConfig{MaxIterations: iterations},
+		}
 		var list []interfaces.Tool
 		if newTools != nil {
 			l, err := newTools()
@@ -231,7 +241,9 @@ func agentFactory(client *livemodel.Client, scope, prompt string, iterations int
 			if ticketID == "" {
 				return tools.OwnedRunnable[any, *builder.AgentOutput]{}, errors.New("长期记忆需要宿主注入工单 ID")
 			}
-			b = b.WithSessionID(memorySession(ticketID, scope)).WithSessionLog(mm.sessions).WithLongTermMemory(mm.mem)
+			spec.Identity.SessionID = memorySession(ticketID, scope)
+			spec.Context.SessionLog = mm.sessions
+			spec.Context.LongTermMemory = mm.mem
 			if mm.tools {
 				list = append(list, mm.mem.Tools()...)
 			}
@@ -248,9 +260,11 @@ func agentFactory(client *livemodel.Client, scope, prompt string, iterations int
 				return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 			}
 			// 参数不合法、调用未提供的工具时交还模型改正，而不是中止运行后转人工
-			b = b.WithTools(d.Tools()...).WithParallelToolCalls(2).WithToolErrorFeedback()
+			spec.Tools = d.Tools()
+			spec.Loop.ParallelToolCalls = 2
+			spec.Loop.ToolErrorFeedback = true
 		}
-		agent, err := b.Build()
+		agent, err := builder.Build(ctx, spec)
 		if err != nil {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 		}

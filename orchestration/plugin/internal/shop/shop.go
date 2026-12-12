@@ -74,7 +74,7 @@ func MaskPhone(s string) string {
 // Redact 在每次模型请求前脱敏用户消息中的手机号。version 进入持久身份。
 func Redact(version string) plugin.Plugin {
 	return Static("redact", version, plugin.Contribution{
-		PreSteps: []plugin.PreStep{{Identity: "mask-phone", Hook: func(_ context.Context, s *builder.Step) (builder.PreStepResult, error) {
+		PreSteps: []builder.HookRule[builder.PreStepHook]{{Spec: tools.HookSpec{Name: "mask-phone"}, Hook: func(_ context.Context, s *builder.Step) (builder.PreStepResult, error) {
 			for i, m := range s.Messages {
 				if m.Role == "user" {
 					s.Messages[i].Content = MaskPhone(m.Content)

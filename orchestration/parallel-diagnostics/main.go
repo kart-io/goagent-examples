@@ -34,9 +34,9 @@ func build(ctx context.Context) (core.Runnable[diagnostics, diagnostics], error)
 		branches = append(branches, workflow.Branch[diagnostics]{Name: name, Run: r.Invoke})
 	}
 	g := workflow.NewGraph[diagnostics]()
-	if err := g.AddParallel("diagnose", workflow.ParallelConfig[diagnostics]{Branches: branches, Clone: func(d diagnostics) diagnostics { d.Values = maps.Clone(d.Values); return d }, Merge: func(_ context.Context, d diagnostics, out []diagnostics) (diagnostics, error) {
+	if err := g.AddParallel("diagnose", workflow.ParallelConfig[diagnostics]{Branches: branches, Clone: func(d diagnostics) diagnostics { d.Values = maps.Clone(d.Values); return d }, Merge: func(_ context.Context, d diagnostics, out []workflow.BranchResult[diagnostics]) (diagnostics, error) {
 		d.Values = maps.Clone(d.Values)
-		d.Total = out[0].Values["cpu"] + out[1].Values["memory"]
+		d.Total = out[0].Value.Values["cpu"] + out[1].Value.Values["memory"]
 		return d, nil
 	}}); err != nil {
 		return nil, err

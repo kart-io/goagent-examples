@@ -247,14 +247,14 @@ func CostQuery(_ context.Context, a map[string]any) (any, error) {
 }
 
 // authorize 在工具执行前核对 account_ids（只有 cost_query 带这个参数）；拒绝是致命错误，整个 Agent 中止。
-func authorize(_ context.Context, _ string, in *interfaces.ToolInput) error {
-	ids, _ := in.Args["account_ids"].([]any)
+func authorize(_ context.Context, req interfaces.AuthRequest) (interfaces.AuthResult, error) {
+	ids, _ := req.Args["account_ids"].([]any)
 	for _, id := range ids {
 		if !slices.Contains(Granted, fmt.Sprint(id)) {
-			return fmt.Errorf("调用者无权访问账号 %v", id)
+			return interfaces.AuthResult{Decision: interfaces.AuthDeny, Reason: fmt.Sprintf("调用者无权访问账号 %v", id)}, nil
 		}
 	}
-	return nil
+	return interfaces.AuthResult{Decision: interfaces.AuthAllow}, nil
 }
 
 func costTool() interfaces.Tool {
@@ -393,12 +393,18 @@ func Run(ctx context.Context, client *livemodel.Client, dir string) (Result, err
 		Evidence: func(c Conclusion) []opscase.Citation { return c.Evidence },
 		Check:    func(c Conclusion) []string { return append(CheckTop(c), CheckSummary(c.Summary, ledger.Values())...) }}
 	submit := sub.Tool("提交归因结论；证据引用工具结果的 ref 并原样摘录片段", conclusionSchema)
-	dispatched, err := opscase.Dispatch([]interfaces.Tool{ledger.Wrap(costTool()), submit}, tools.DispatchConfig{Authorize: authorize, OnResult: sub.OnResult})
+	dispatched, err := opscase.Dispatch([]interfaces.Tool{ledger.Wrap(costTool()), submit}, tools.DispatchConfig{Authorization: interfaces.AuthorizationFunc(authorize), OnResult: sub.OnResult})
 	if err != nil {
 		return out, err
 	}
-	agent, err := builder.NewSimpleBuilder(client).WithDurableScope("cost").WithSystemPrompt(systemPrompt).
-		WithTools(dispatched...).WithParallelToolCalls(4).WithReturnDirectTools(opscase.SubmitTool).WithEmptyAnswerRetries(1).WithMaxIterations(9).WithMaxTokens(livemodel.MaxTokens).WithTimeout(10 * livemodel.RequestTimeout).Build()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       client,
+		SystemPrompt: systemPrompt,
+		Identity:     builder.IdentityConfig{DurableScope: "cost"},
+		Tools:        dispatched,
+		Loop:         builder.LoopConfig{ParallelToolCalls: 4, ReturnDirectTools: []string{opscase.SubmitTool}, EmptyAnswerRetries: 1, MaxIterations: 9, Timeout: 10 * livemodel.RequestTimeout},
+		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
+	})
 	if err != nil {
 		return out, err
 	}

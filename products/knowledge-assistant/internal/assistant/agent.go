@@ -53,16 +53,16 @@ func (d Deps) approvalTools() []approvalTool {
 	}
 }
 
-func (d Deps) buildAgent(ctx context.Context, _ mg.Version, r mg.Resources, ap tools.Approver) (*builder.SimpleAgentBuilder, func(context.Context) error, error) {
+func (d Deps) buildAgent(ctx context.Context, _ mg.Version, r mg.Resources, ap tools.Approver) (builder.Spec, func(context.Context) error, error) {
 	retriever, err := d.Index.Retriever(ctx, 4)
 	if err != nil {
-		return nil, nil, err
+		return builder.Spec{}, nil, err
 	}
 	tenant := r.Task.TenantID
 	registry := tools.NewRegistry()
 	for _, t := range d.Stores.Memory.Tools() {
 		if err := registry.Register(t); err != nil {
-			return nil, nil, err
+			return builder.Spec{}, nil, err
 		}
 	}
 	feedback := map[string]string{}
@@ -77,7 +77,7 @@ func (d Deps) buildAgent(ctx context.Context, _ mg.Version, r mg.Resources, ap t
 			return &interfaces.ToolOutput{Success: err == nil, Result: res}, err
 		}))
 		if err != nil {
-			return nil, nil, err
+			return builder.Spec{}, nil, err
 		}
 	}
 	approvalHook := func(_ context.Context, c *tools.Call) (tools.PreDecision, error) {
@@ -88,19 +88,21 @@ func (d Deps) buildAgent(ctx context.Context, _ mg.Version, r mg.Resources, ap t
 	}
 	dispatcher, err := tools.NewDispatcher(registry, tools.DispatchConfig{
 		MaxConcurrency: 4, Timeout: 30 * time.Second,
-		Pipeline: &tools.Pipeline{Pre: []tools.PreHook{approvalHook}, Approver: ap, ApprovalTimeout: 10 * time.Minute},
+		Pipeline: &tools.Pipeline{Pre: []tools.PreRule{{Spec: tools.HookSpec{Name: "approval"}, Hook: approvalHook}}, Approver: ap, ApprovalTimeout: 10 * time.Minute},
 	})
 	if err != nil {
-		return nil, nil, err
+		return builder.Spec{}, nil, err
 	}
-	return builder.NewSimpleBuilder(d.Model).
-		WithSystemPrompt(systemPrompt).
-		WithRetriever(retriever, builder.RetrievalConfig{MaxDocuments: 4, MaxContextRunes: 12000}).
-		WithLongTermMemory(d.Stores.Memory).
-		WithModelCache(d.Stores.Cache).
-		WithTools(dispatcher.Tools()...).
-		WithMaxIterations(6).
-		WithTimeout(5 * time.Minute), nil, nil
+	return builder.Spec{
+		Client:       d.Model,
+		SystemPrompt: systemPrompt,
+		Retriever:    retriever,
+		Retrieval:    builder.RetrievalConfig{MaxDocuments: 4, MaxContextRunes: 12000},
+		Tools:        dispatcher.Tools(),
+		Model:        builder.ModelConfig{ModelCache: &d.Stores.Cache},
+		Context:      builder.ContextConfig{LongTermMemory: d.Stores.Memory},
+		Loop:         builder.LoopConfig{MaxIterations: 6, Timeout: 5 * time.Minute},
+	}, nil, nil
 }
 
 // EnsureAgent 为 a 的租户注册并发布知识助手；固定幂等键让重复调用返回同一 Agent，幂等记录按租户隔离。

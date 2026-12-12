@@ -12,11 +12,12 @@ import (
 	"github.com/kart-io/goagent/core/durable"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
+	"github.com/kart-io/goagent/testing/mocks"
 	"github.com/kart-io/goagent/tools"
 )
 
 type scripted struct {
-	*llm.MockStreamClient
+	*mocks.MockLLMClient
 	turns     [][]*llm.StreamChunk
 	next      int
 	failFirst bool
@@ -93,14 +94,29 @@ func main() {
 	}
 	var children []interfaces.Tool
 	for i, n := range []int{4, 5} {
-		model := &scripted{MockStreamClient: llm.NewMockStreamClient(), turns: [][]*llm.StreamChunk{answer(n)}, failFirst: i == 1}
-		child := must(builder.NewSimpleBuilder(model).WithAgentID(fmt.Sprintf("child-%d", i)).WithDurableScope(fmt.Sprintf("child-%d", i)).WithRequestError(1, func(context.Context, *builder.RequestFailure) (builder.RequestErrorDecision, error) {
-			return builder.RequestErrorDecision{Action: builder.RequestRetry}, nil
-		}).Build())
+		model := &scripted{MockLLMClient: mocks.NewMockLLMClient(), turns: [][]*llm.StreamChunk{answer(n)}, failFirst: i == 1}
+		child := must(builder.Build(ctx, builder.Spec{
+			Client:   model,
+			Identity: builder.IdentityConfig{AgentID: fmt.Sprintf("child-%d", i), DurableScope: fmt.Sprintf("child-%d", i)},
+			Loop:     builder.LoopConfig{MaxRequestRecoveries: 1},
+			Hooks: builder.HooksConfig{
+				RequestErrorHooks: []builder.HookRule[builder.RequestErrorHook]{{
+					Spec: tools.HookSpec{Name: "retry"},
+					Hook: func(context.Context, *builder.RequestFailure) (builder.RequestErrorDecision, error) {
+						return builder.RequestErrorDecision{Action: builder.RequestRetry}, nil
+					},
+				}},
+			},
+		}))
 		children = append(children, must(tools.NewRunnableTool(child.AsRunnable(), tools.RunnableToolConfig[any, *builder.AgentOutput]{Name: fmt.Sprintf("child_%d", i), Description: "Controlled child", Version: "v1", ModelInvoking: true, ArgsSchema: `{"type":"object"}`, Decode: func(map[string]any) (any, error) { return "task", nil }, Encode: func(o *builder.AgentOutput) (any, error) { return o.Result, nil }})))
 	}
-	model := &scripted{MockStreamClient: llm.NewMockStreamClient(), turns: [][]*llm.StreamChunk{{{Done: true, FinishReason: "tool_calls", Usage: &llm.Usage{TotalTokens: 3}, ToolCalls: []llm.ToolCall{call("a", "child_0"), call("b", "child_1")}}}, answer(6)}}
-	parent := must(builder.NewSimpleBuilder(model).WithAgentID("parent").WithDurableScope("parent").WithParallelToolCalls(2).WithTools(dispatcher(children...).Tools()...).WithUsageHook(usageHook).WithMaxIterations(2).Build())
+	model := &scripted{MockLLMClient: mocks.NewMockLLMClient(), turns: [][]*llm.StreamChunk{{{Done: true, FinishReason: "tool_calls", Usage: &llm.Usage{TotalTokens: 3}, ToolCalls: []llm.ToolCall{call("a", "child_0"), call("b", "child_1")}}}, answer(6)}}
+	parent := must(builder.Build(ctx, builder.Spec{
+		Client:   model,
+		Identity: builder.IdentityConfig{AgentID: "parent", DurableScope: "parent", UsageHook: usageHook},
+		Loop:     builder.LoopConfig{ParallelToolCalls: 2, MaxIterations: 2},
+		Tools:    dispatcher(children...).Tools(),
+	}))
 	for pass := 0; pass < 2; pass++ {
 		_, err := parent.AsRunnable().Invoke(ctx, "delegate and summarize")
 		check(err)

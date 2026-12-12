@@ -27,7 +27,6 @@ import (
 	"github.com/kart-io/goagent/core/budget"
 	"github.com/kart-io/goagent/core/durable"
 	"github.com/kart-io/goagent/core/observe"
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/workflow"
 )
 
@@ -246,8 +245,13 @@ func build(ctx context.Context, client *livemodel.Client, store durable.Store, a
 	}
 	review := func(ctx context.Context, r Review) (Review, error) {
 		// 推理模型可能推理较长，留足 MaxTokens 避免被 length 截断；不改变请求数。
-		agent, err := builder.NewSimpleBuilder(client).WithDurableScope("reviewer").WithSystemPrompt(reviewPrompt).
-			WithMaxIterations(1).WithMaxTokens(8192).Build()
+		agent, err := builder.Build(ctx, builder.Spec{
+			Client:       client,
+			SystemPrompt: reviewPrompt,
+			Identity:     builder.IdentityConfig{DurableScope: "reviewer"},
+			Loop:         builder.LoopConfig{MaxIterations: 1},
+			Model:        builder.ModelConfig{MaxTokens: 8192},
+		})
 		if err != nil {
 			return r, err
 		}
@@ -416,7 +420,7 @@ func withSession(ctx context.Context, client *livemodel.Client, dir string, fn f
 			}
 		}
 		switch {
-		case errors.Is(err, agentErrors.ErrApprovalRequired):
+		case errors.Is(err, durable.ErrApprovalRequired):
 			return o, nil
 		case err == nil && (snap == nil || !snap.Done):
 			return o, errors.New("流程没有结束")
