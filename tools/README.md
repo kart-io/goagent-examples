@@ -10,6 +10,7 @@
 | [04-search](04-search/) | `SearchTool` 搭配模拟引擎、聚合引擎 | `tools/search` |
 | [07-function-tool](07-function-tool/) | `NewFunctionTool`、`FunctionToolBuilder`、`NewBaseTool` 创建自定义工具 | `tools` |
 | [08-tool-with-agent](08-tool-with-agent/) | 把工具交给 `builder.Build`（`builder.Spec`）构建的 Agent 自动调用 | `builder`、`tools` |
+| [09-searxng-agent](09-searxng-agent/) | 端到端搜索 Agent：将 `goagent-contrib/tools/search` 的 `SearXNGEngine` 接入 `builder.Build` 与 `execution.Scope`（支持脚本 LLM 与 OpenAI） | `builder`、`execution`、`tools/search`、`goagent-contrib/tools/search` |
 
 从仓库根目录运行：
 

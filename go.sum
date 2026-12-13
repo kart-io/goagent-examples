@@ -100,6 +100,8 @@ github.com/kart-io/goagent-contrib/durable/pgstore v0.10.1-0.20261212150003-56e7
 github.com/kart-io/goagent-contrib/durable/pgstore v0.10.1-0.20261212150003-56e7fe6223a6/go.mod h1:iLrhPr576LJs4gKTI7RR7x3uckIu+uinHnwBINrL4fo=
 github.com/kart-io/goagent-contrib/memory/qdrant v0.3.1-0.20261212150003-56e7fe6223a6 h1:vaLcHiPjTRvAuVh/L1ORBZEo4b/8XxXzG5aj1Ont9h8=
 github.com/kart-io/goagent-contrib/memory/qdrant v0.3.1-0.20261212150003-56e7fe6223a6/go.mod h1:0iRoOIdA8wDydAdQfzMa2DsEk1bTLozquSN51WR9m7s=
+github.com/kart-io/goagent-contrib/tools/search v0.0.0-20261213064800-6d04216827eb h1:y/sl/xyaFao0gLIMuPTFQDY4M/jh5z7TeijiicdFxng=
+github.com/kart-io/goagent-contrib/tools/search v0.0.0-20261213064800-6d04216827eb/go.mod h1:WpdrGMOJusiDM4Kxz4uwqVSmTcOD666l+uOXVluHycw=
 github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=
 github.com/klauspost/compress v1.20.5/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/mattn/go-sqlite3 v1.14.32 h1:JD12Ag3oLy1zQA+BNn74xRgaBbdhbNIDYvQUEuuErjs=
