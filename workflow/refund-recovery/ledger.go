@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/kart-io/goagent/codec/json"
-	"github.com/kart-io/goagent/workflow/refund"
+	"github.com/kart-io/goagent-examples/workflow/refund"
 	_ "github.com/mattn/go-sqlite3"
 )
 

@@ -9,7 +9,7 @@ import (
 	"github.com/kart-io/goagent/constants"
 	"github.com/kart-io/goagent/core/durable"
 	"github.com/kart-io/goagent/workflow"
-	"github.com/kart-io/goagent/workflow/refund"
+	"github.com/kart-io/goagent-examples/workflow/refund"
 )
 
 // refundState is the entire persisted business state. All orders are synthetic.

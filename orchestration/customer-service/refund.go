@@ -18,7 +18,7 @@ import (
 	"github.com/kart-io/goagent/multiagent"
 	"github.com/kart-io/goagent/tools"
 	"github.com/kart-io/goagent/workflow"
-	"github.com/kart-io/goagent/workflow/refund"
+	"github.com/kart-io/goagent-examples/workflow/refund"
 )
 
 // sessionCleanupTimeout 是关闭退款 Agent 会话的上限，与 goagent multiagent 的会话清理时限一致。

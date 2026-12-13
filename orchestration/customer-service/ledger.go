@@ -16,7 +16,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 
 	"github.com/kart-io/goagent-examples/orchestration/customer-service/support"
-	"github.com/kart-io/goagent/workflow/refund"
+	"github.com/kart-io/goagent-examples/workflow/refund"
 )
 
 // ledger 是本地 SQLite 库：退款账本（实现 refund.Store）、争议判定与登记序号，以及宿主的工单表与发件箱。

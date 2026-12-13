@@ -74,7 +74,7 @@ flowchart TB
     L0["<b>本案例</b><br/>宿主：工单、发件箱、超时、作答认证<br/>图装配：分流解析、退款成员、Fallback<br/>退款台：归属校验、争议判定、授权<br/>support：争议规则、组织架构、通知、转人工"]
     L1["<b>goagent 编排层</b><br/>multiagent：RouterSupervisor、AgentStep<br/>workflow：DurableGraph、中断与续跑"]
     L2["<b>goagent Agent 层</b><br/>builder：Agent、WithDurableScope<br/>tools：Dispatcher<br/>llm/providers：经 internal/livemodel 接入"]
-    L3["<b>goagent 持久化层</b><br/>core/durable：Do、AwaitInput、FileStore<br/>core/budget：持久根预算<br/>workflow/refund：Service、Store、OnRegister"]
+    L3["<b>持久化与业务保护层</b><br/>goagent core/durable：Do、Await、FileStore<br/>goagent core/budget：持久根预算<br/>goagent-examples workflow/refund：Service、Store、OnRegister"]
     L0 --> L1 --> L2 --> L3
 ```
 

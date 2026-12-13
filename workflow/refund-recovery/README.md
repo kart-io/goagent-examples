@@ -59,7 +59,7 @@ go test -race -count=1 -v ./workflow/refund-recovery
 
 ## 复用业务保护
 
-幂等、审批、订单版本与累计金额检查已提取为 [`workflow/refund.Service`](https://github.com/kart-io/goagent/blob/d429c47/workflow/refund/README.md)。本例 `ledgerTx` 实现事务存储接口，`service()` 注入演示授权和七天规则；原 SQLite schema v2 与已有请求数据保持兼容。新效果执行前会再次检查授权，已提交回执的恢复不依赖审批仍然有效。生产宿主应实现真实身份授权与订单事务存储。
+幂等、审批、订单版本与累计金额检查已提取为 [`workflow/refund.Service`](../refund/README.md)。本例 `ledgerTx` 实现事务存储接口，`service()` 注入演示授权和七天规则；原 SQLite schema v2 与已有请求数据保持兼容。新效果执行前会再次检查授权，已提交回执的恢复不依赖审批仍然有效。生产宿主应实现真实身份授权与订单事务存储。
 
 ## 原生图与工具执行模式
 
