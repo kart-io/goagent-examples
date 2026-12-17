@@ -4,17 +4,40 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/kart-io/goagent/cache"
+	"github.com/kart-io/goagent/codec/json"
 	"github.com/kart-io/goagent/core"
 	"github.com/kart-io/goagent/core/observe"
-	"github.com/kart-io/goagent/parsers"
+	"golang.org/x/sync/errgroup"
 )
+
+// parseFencedJSON decodes the first ```json fenced block of an LLM reply,
+// or the whole reply when it has no fence.
+func parseFencedJSON[T any](output string) (T, error) {
+	var v T
+	body := output
+	if _, rest, ok := strings.Cut(output, "```json"); ok {
+		block, _, closed := strings.Cut(rest, "```")
+		if !closed {
+			return v, fmt.Errorf("json 代码块缺少结束标记")
+		}
+		body = block
+	}
+	if err := json.Unmarshal([]byte(strings.TrimSpace(body)), &v); err != nil {
+		return v, fmt.Errorf("解析模型输出: %w", err)
+	}
+	return v, nil
+}
+
+// jsonFormatInstructions tells the model to reply with one fenced JSON object.
+const jsonFormatInstructions = "Respond with a single JSON object inside a ```json fenced code block."
 
 // 示例 1: 使用 Runnable 接口和管道模式
 func exampleRunnable() {
-	fmt.Println("=== Example 1: Runnable Interface with Pipe ===")
+	fmt.Println("=== Example 1: Composing Runnables ===")
 	fmt.Println()
 
 	// 创建一个简单的 Runnable 函数：文本转大写
@@ -24,13 +47,22 @@ func exampleRunnable() {
 		},
 	)
 
-	// 使用 Pipe 连接两个 Runnable (类似 LangChain 的 LCEL)
-	// 注意：由于 Go 泛型限制，Pipe 返回类型为 Runnable[string, any]
-	pipeline := uppercaseRunnable.Pipe(core.NewRunnableFunc(
-		func(ctx context.Context, input string) (any, error) {
+	prefixRunnable := core.NewRunnableFunc(
+		func(ctx context.Context, input string) (string, error) {
 			return fmt.Sprintf("PREFIX -> %s", input), nil
 		},
-	))
+	)
+
+	// 直接串联两次 Invoke，中间结果保持 string 类型，无需类型断言
+	pipeline := core.NewRunnableFunc(
+		func(ctx context.Context, input string) (string, error) {
+			upper, err := uppercaseRunnable.Invoke(ctx, input)
+			if err != nil {
+				return "", err
+			}
+			return prefixRunnable.Invoke(ctx, upper)
+		},
+	)
 
 	// 执行
 	result, err := pipeline.Invoke(context.Background(), "hello world")
@@ -89,9 +121,6 @@ func exampleOutputParsers() {
 		Suggestions []string `json:"suggestions" description:"List of suggestions"`
 	}
 
-	// 创建 JSON 输出解析器
-	parser := parsers.NewJSONOutputParser[AnalysisResult](false)
-
 	// 模拟 LLM 返回的 JSON 输出（带 markdown 代码块）
 	llmOutput := `
 Based on the analysis, here are my findings:
@@ -112,7 +141,7 @@ These recommendations should resolve the issue.
 `
 
 	// 解析输出
-	result, err := parser.Parse(context.Background(), llmOutput)
+	result, err := parseFencedJSON[AnalysisResult](llmOutput)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -127,7 +156,7 @@ These recommendations should resolve the issue.
 	fmt.Println()
 
 	// 获取格式化指令（用于 prompt）
-	fmt.Printf("Format Instructions:\n%s\n\n", parser.GetFormatInstructions())
+	fmt.Printf("Format Instructions:\n%s\n\n", jsonFormatInstructions)
 }
 
 // 示例 4: 使用 Caching 优化性能
@@ -199,7 +228,6 @@ func exampleRAGPipeline() {
 
 	// 创建组件（使用 SimpleCache）
 	cacheInstance := cache.NewSimpleCache(5 * time.Minute)
-	parser := parsers.NewJSONOutputParser[RAGResponse](false)
 	observer := observe.ObserverFunc(func(_ context.Context, e observe.Event) {
 		fmt.Printf("[observe] type=%s path=%s duration=%v\n", e.Type, e.Path, e.Duration)
 	})
@@ -228,7 +256,7 @@ func exampleRAGPipeline() {
 				"Context:\n%s\n\nQuestion: %s\n\n%s",
 				fmt.Sprintf("%v", docs),
 				query,
-				parser.GetFormatInstructions(),
+				jsonFormatInstructions,
 			)
 			return prompt, nil
 		},
@@ -268,22 +296,28 @@ func exampleRAGPipeline() {
 	// Step 4: 解析输出
 	parseStep := core.NewRunnableFunc(
 		func(ctx context.Context, llmOutput string) (RAGResponse, error) {
-			return parser.Parse(ctx, llmOutput)
+			return parseFencedJSON[RAGResponse](llmOutput)
 		},
 	)
 
-	// 构建 RAG 管道 (类似 LangChain 的 LCEL)
-	// 注意：由于 Go 泛型限制，需要将中间步骤的返回类型调整为 any
-	ragPipeline := retrievalStep.
-		Pipe(core.NewRunnableFunc(func(ctx context.Context, input []string) (any, error) {
-			return promptStep.Invoke(ctx, input)
-		})).
-		Pipe(core.NewRunnableFunc(func(ctx context.Context, input any) (any, error) {
-			return llmStep.Invoke(ctx, input.(string))
-		})).
-		Pipe(core.NewRunnableFunc(func(ctx context.Context, input any) (any, error) {
-			return parseStep.Invoke(ctx, input.(string))
-		}))
+	// 按 检索 → 增强 → 生成 → 解析 顺序串联，每一步的输入输出都保持具体类型
+	ragPipeline := core.NewRunnableFunc(
+		func(ctx context.Context, query string) (RAGResponse, error) {
+			docs, err := retrievalStep.Invoke(ctx, query)
+			if err != nil {
+				return RAGResponse{}, err
+			}
+			prompt, err := promptStep.Invoke(ctx, docs)
+			if err != nil {
+				return RAGResponse{}, err
+			}
+			output, err := llmStep.Invoke(ctx, prompt)
+			if err != nil {
+				return RAGResponse{}, err
+			}
+			return parseStep.Invoke(ctx, output)
+		},
+	)
 
 	// 执行 RAG 查询
 	fmt.Println("Executing RAG Pipeline...")
@@ -294,10 +328,9 @@ func exampleRAGPipeline() {
 	}
 
 	fmt.Printf("\n✅ RAG Pipeline Result:\n")
-	ragResp := result.(RAGResponse)
-	fmt.Printf("Answer: %s\n", ragResp.Answer)
-	fmt.Printf("Sources: %v\n", ragResp.Sources)
-	fmt.Printf("Confidence: %.2f\n\n", ragResp.Confidence)
+	fmt.Printf("Answer: %s\n", result.Answer)
+	fmt.Printf("Sources: %v\n", result.Sources)
+	fmt.Printf("Confidence: %.2f\n\n", result.Confidence)
 }
 
 // 示例 6: 批处理和并发执行
@@ -327,8 +360,16 @@ func exampleBatchProcessing() {
 	fmt.Printf("Processing %d tasks in batch...\n", len(inputs))
 	start := time.Now()
 
-	results, err := processor.Batch(context.Background(), inputs)
-	if err != nil {
+	results := make([]string, len(inputs))
+	g, ctx := errgroup.WithContext(context.Background())
+	for i, input := range inputs {
+		g.Go(func() error {
+			out, err := processor.Invoke(ctx, input)
+			results[i] = out
+			return err
+		})
+	}
+	if err := g.Wait(); err != nil {
 		log.Fatal(err)
 	}
 
@@ -344,7 +385,7 @@ func exampleBatchProcessing() {
 func main() {
 	fmt.Println("╔═══════════════════════════════════════════════════════════╗")
 	fmt.Println("║  LangChain-Inspired pkg/agent Examples                   ║")
-	fmt.Println("║  Demonstrating Runnable, Observe, Parsers, and Cache     ║")
+	fmt.Println("║  Demonstrating Runnable, Observe, JSON Output, and Cache ║")
 	fmt.Println("╚═══════════════════════════════════════════════════════════╝")
 	fmt.Println()
 

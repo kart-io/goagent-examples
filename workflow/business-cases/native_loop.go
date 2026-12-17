@@ -36,11 +36,11 @@ func nativeLoopGraph(ctx context.Context, store durable.Store, b *demoBackend, c
 			}
 			return &interfaces.ToolOutput{Success: true, Result: record.Receipt}, nil
 		})
-		if err := registry.Register(tool); err != nil {
+		if err := registry.Register(idempotentTool{tool}); err != nil {
 			return nil, err
 		}
 	}
-	dispatch, err := tools.NewDispatcher(registry, tools.DispatchConfig{MaxAttempts: 2})
+	dispatch, err := tools.NewDispatcher(registry, tools.DispatchConfig{})
 	if err != nil {
 		return nil, err
 	}
@@ -71,4 +71,12 @@ func nativeLoopGraph(ctx context.Context, store durable.Store, b *demoBackend, c
 		return nil, err
 	}
 	return graph.CompileDurable(ctx, workflow.DurableConfig{Store: store, Version: "native-loop-v3/" + version})
+}
+
+// idempotentTool 声明中断后可重跑：record 按子执行键去重，重复执行不会多写回执。
+// 写工具默认不重跑中断的调用，未声明时崩溃恢复会停在宿主核对。
+type idempotentTool struct{ *tools.BaseTool }
+
+func (idempotentTool) DurableOperationPolicy() durable.OperationPolicy {
+	return durable.OperationPolicy{MaxAttempts: 2, RetryFailed: true, RetryInterrupted: true}
 }

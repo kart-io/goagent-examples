@@ -3,7 +3,7 @@
 //
 // 本示例演示：
 // 1. 带目标锚点状态的 Agent（UnifiedState）
-// 2. 带中间件与模型调用缓存的 Agent（限流、日志、缓存）
+// 2. 带中间件与模型调用缓存的 Agent（日志、缓存）
 // 3. 带对话记忆的会话管理 Agent（多轮对话 + SessionID）
 // 4. 带元数据和遥测的 Agent（企业级监控）
 // 5. 输出格式控制（结合企业级配置）
@@ -162,11 +162,11 @@ func example2AgentWithMiddleware(apiKey, providerName string) {
 	// 创建工具
 	calculator := createCalculatorTool()
 
-	// 中间件包裹每次 Execute 调用，提供日志、限流等横切能力；模型调用缓存按隔离身份命中
-	fmt.Println("注册中间件: 日志、限流（每分钟 10 次）；模型调用缓存（TTL 5 分钟）")
+	// 中间件包裹每次 Execute 调用，提供日志等横切能力；模型调用缓存按隔离身份命中
+	fmt.Println("注册中间件: 日志；模型调用缓存（TTL 5 分钟）")
 
 	// 配置 Agent
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个高性能助手", Tools: []interfaces.Tool{calculator}, Middleware: []middleware.Middleware{middleware.NewLoggingMiddleware(func(msg string) { fmt.Println("  " + msg) }), middleware.NewRateLimiterMiddleware(10, time.Minute)}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}, Model: builder.ModelConfig{ModelCache: &builder.ModelCache{
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个高性能助手", Tools: []interfaces.Tool{calculator}, Middleware: []middleware.Middleware{middleware.NewLoggingMiddleware(func(msg string) { fmt.Println("  " + msg) })}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}, Model: builder.ModelConfig{ModelCache: &builder.ModelCache{
 		Cache: cache.NewSimpleCache(5 * time.Minute),
 		TTL:   5 * time.Minute,
 

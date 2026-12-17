@@ -2,7 +2,7 @@
 //
 // 本示例展示：
 // - 使用 builder.Spec + builder.Build 声明式构建（无需泛型参数）
-// - 使用 QuickAgent 等快速构建函数
+// - 用 builder.Spec 组合不同场景的 Agent（简洁、聊天、分析、RAG）
 // - ConfigurableAgent 与声明式 builder.Spec
 // - 工具集成和中间件配置
 package main
@@ -16,6 +16,7 @@ import (
 
 	"github.com/kart-io/goagent/builder"
 	"github.com/kart-io/goagent/codec/json"
+	"github.com/kart-io/goagent/core/middleware"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
 	"github.com/kart-io/goagent/llm/providers"
@@ -45,10 +46,10 @@ func main() {
 		fmt.Printf("示例 1 失败: %v\n", err)
 	}
 
-	// 示例 2: QuickAgent 快速创建
-	fmt.Println("\n示例 2: QuickAgent 快速创建")
+	// 示例 2: 最简 Spec 创建
+	fmt.Println("\n示例 2: 最简 Spec 创建")
 	fmt.Println("-----------------------------------")
-	if err := runQuickAgent(apiKey); err != nil {
+	if err := runMinimalSpec(apiKey); err != nil {
 		fmt.Printf("示例 2 失败: %v\n", err)
 	}
 
@@ -125,8 +126,8 @@ func runSimpleBuilderBasic(apiKey string) error {
 	return nil
 }
 
-// runQuickAgent 演示 QuickAgent 快速创建
-func runQuickAgent(apiKey string) error {
+// runMinimalSpec 演示最简 Spec 创建 Agent
+func runMinimalSpec(apiKey string) error {
 	// 创建 DeepSeek LLM 客户端
 	llmClient, err := providers.NewDeepSeekWithOptions(
 		llm.WithAPIKey(apiKey),
@@ -139,15 +140,19 @@ func runQuickAgent(apiKey string) error {
 		return fmt.Errorf("创建 DeepSeek 客户端失败: %w", err)
 	}
 
-	// 使用 QuickAgent - 一行代码创建 Agent
-	fmt.Println("使用 QuickAgent 快速创建...")
-	agent, err := builder.QuickAgent(llmClient, "你是一个专业的技术顾问。")
+	// 只设置 Client、系统提示和循环限额
+	fmt.Println("使用最简 Spec 创建...")
+	ctx := context.Background()
+	agent, err := builder.Build(ctx, builder.Spec{
+		Client:       llmClient,
+		SystemPrompt: "你是一个专业的技术顾问。",
+		Loop:         presetLoop(),
+	})
 	if err != nil {
-		return fmt.Errorf("创建 QuickAgent 失败: %w", err)
+		return fmt.Errorf("创建 Agent 失败: %w", err)
 	}
 
 	// 运行 Agent
-	ctx := context.Background()
 	output, err := agent.AsRunnable().Invoke(ctx, "什么是微服务架构？请简要说明。")
 	if err != nil {
 		return fmt.Errorf("agent 执行失败: %w", err)
@@ -215,7 +220,15 @@ func runSimpleBuilderWithTools(apiKey string) error {
 	return nil
 }
 
-// runPresetAgents 演示预设配置快速构建
+// presetLoop 返回示例共用的循环限额
+func presetLoop() builder.LoopConfig {
+	return builder.LoopConfig{
+		MaxIterations: 10,
+		Timeout:       5 * time.Minute,
+	}
+}
+
+// runPresetAgents 演示不同场景的 Spec 组合
 func runPresetAgents(apiKey string) error {
 	// 创建 DeepSeek LLM 客户端
 	llmClient, err := providers.NewDeepSeekWithOptions(
@@ -232,55 +245,78 @@ func runPresetAgents(apiKey string) error {
 	// 累计 Token 使用统计
 	var totalPromptTokens, totalCompletionTokens, totalTokens int
 
-	// 1. ChatAgent - 聊天机器人
-	fmt.Println("1. 创建 ChatAgent...")
-	chatAgent, err := builder.ChatAgent(llmClient, "用户")
+	ctx := context.Background()
+
+	// 1. 聊天机器人：较高温度
+	fmt.Println("1. 创建聊天机器人 Agent...")
+	chatAgent, err := builder.Build(ctx, builder.Spec{
+		Client:       llmClient,
+		SystemPrompt: "You are a helpful assistant chatting with 用户.",
+		Model:        builder.ModelConfig{Temperature: 0.8, TemperatureSet: true},
+		Loop:         presetLoop(),
+		Metadata:     map[string]any{"type": "chatbot", "user_name": "用户"},
+	})
 	if err != nil {
-		return fmt.Errorf("创建 ChatAgent 失败: %w", err)
+		return fmt.Errorf("创建聊天机器人 Agent 失败: %w", err)
 	}
 
-	ctx := context.Background()
 	output, err := chatAgent.AsRunnable().Invoke(ctx, "你好！")
 	if err != nil {
-		return fmt.Errorf("ChatAgent 执行失败: %w", err)
+		return fmt.Errorf("聊天机器人 Agent 执行失败: %w", err)
 	}
-	fmt.Printf("ChatAgent 回复: %v\n", output.Result)
+	fmt.Printf("聊天机器人回复: %v\n", output.Result)
 	if output.TokenUsage != nil {
 		totalPromptTokens += output.TokenUsage.PromptTokens
 		totalCompletionTokens += output.TokenUsage.CompletionTokens
 		totalTokens += output.TokenUsage.TotalTokens
 	}
 
-	// 2. AnalysisAgent - 数据分析
-	fmt.Println("\n2. 创建 AnalysisAgent...")
-	analysisAgent, err := builder.AnalysisAgent(llmClient, nil)
+	// 2. 数据分析：低温度、更多迭代，并记录耗时
+	fmt.Println("\n2. 创建数据分析 Agent...")
+	analysisLoop := presetLoop()
+	analysisLoop.MaxIterations = 20
+	analysisAgent, err := builder.Build(ctx, builder.Spec{
+		Client:       llmClient,
+		SystemPrompt: "You are a data analysis expert. Analyze data thoroughly and provide structured, accurate insights.",
+		Model:        builder.ModelConfig{Temperature: 0.1, TemperatureSet: true},
+		Loop:         analysisLoop,
+		Middleware:   []middleware.Middleware{middleware.NewTimingMiddleware()},
+		Metadata:     map[string]any{"type": "analysis"},
+	})
 	if err != nil {
-		return fmt.Errorf("创建 AnalysisAgent 失败: %w", err)
+		return fmt.Errorf("创建数据分析 Agent 失败: %w", err)
 	}
 
 	output, err = analysisAgent.AsRunnable().Invoke(ctx, "分析一下：数字 1,2,3,4,5 的平均值和总和是多少？")
 	if err != nil {
-		return fmt.Errorf("AnalysisAgent 执行失败: %w", err)
+		return fmt.Errorf("数据分析 Agent 执行失败: %w", err)
 	}
-	fmt.Printf("AnalysisAgent 回复: %v\n", output.Result)
+	fmt.Printf("数据分析回复: %v\n", output.Result)
 	if output.TokenUsage != nil {
 		totalPromptTokens += output.TokenUsage.PromptTokens
 		totalCompletionTokens += output.TokenUsage.CompletionTokens
 		totalTokens += output.TokenUsage.TotalTokens
 	}
 
-	// 3. RAGAgent - RAG 系统
-	fmt.Println("\n3. 创建 RAGAgent...")
-	ragAgent, err := builder.RAGAgent(llmClient, nil)
+	// 3. RAG：低温度、限制输出长度；未设 Retriever，仅演示提示词与参数
+	fmt.Println("\n3. 创建 RAG Agent...")
+	ragAgent, err := builder.Build(ctx, builder.Spec{
+		Client:       llmClient,
+		SystemPrompt: "You are a helpful assistant. Answer questions based on the provided context.",
+		Model:        builder.ModelConfig{MaxTokens: 3000, Temperature: 0.3, TemperatureSet: true},
+		Loop:         presetLoop(),
+		Middleware:   []middleware.Middleware{middleware.NewTimingMiddleware()},
+		Metadata:     map[string]any{"type": "rag"},
+	})
 	if err != nil {
-		return fmt.Errorf("创建 RAGAgent 失败: %w", err)
+		return fmt.Errorf("创建 RAG Agent 失败: %w", err)
 	}
 
 	output, err = ragAgent.AsRunnable().Invoke(ctx, "请总结一下 Go 语言的并发特性。")
 	if err != nil {
-		return fmt.Errorf("RAGAgent 执行失败: %w", err)
+		return fmt.Errorf("RAG Agent 执行失败: %w", err)
 	}
-	fmt.Printf("RAGAgent 回复: %v\n", output.Result)
+	fmt.Printf("RAG 回复: %v\n", output.Result)
 	if output.TokenUsage != nil {
 		totalPromptTokens += output.TokenUsage.PromptTokens
 		totalCompletionTokens += output.TokenUsage.CompletionTokens
@@ -421,27 +457,37 @@ func runMockExample() {
        },
    })
 `)
-	fmt.Println("2. QuickAgent - 一行创建:")
+	fmt.Println("2. 最简 Spec:")
 	fmt.Print(`
-   // 最简单的方式，快速创建 Agent
-   agent, err := builder.QuickAgent(llmClient, "你是一个技术顾问")
+   // 只设置 Client、系统提示和循环限额
+   agent, err := builder.Build(ctx, builder.Spec{
+       Client:       llmClient,
+       SystemPrompt: "你是一个技术顾问",
+       Loop:         builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute},
+   })
 `)
-	fmt.Println("3. 预设 Agent 类型:")
+	fmt.Println("3. 不同场景的 Spec:")
 	fmt.Print(`
-   // ChatAgent - 聊天机器人
-   chatAgent, _ := builder.ChatAgent(llmClient, "用户名")
+   // 聊天机器人：Temperature 0.8，需同时设 TemperatureSet
+   chatAgent, _ := builder.Build(ctx, builder.Spec{
+       Client:       llmClient,
+       SystemPrompt: "你是一个友好的助手",
+       Model:        builder.ModelConfig{Temperature: 0.8, TemperatureSet: true},
+   })
 
-   // AnalysisAgent - 数据分析
-   analysisAgent, _ := builder.AnalysisAgent(llmClient, dataSource)
+   // 数据分析：Temperature 0.1，Loop.MaxIterations 20
+   analysisAgent, _ := builder.Build(ctx, builder.Spec{
+       Client: llmClient,
+       Model:  builder.ModelConfig{Temperature: 0.1, TemperatureSet: true},
+       Loop:   builder.LoopConfig{MaxIterations: 20},
+   })
 
-   // RAGAgent - RAG 系统
-   ragAgent, _ := builder.RAGAgent(llmClient, retriever)
-
-   // WorkflowAgent - 工作流编排
-   workflowAgent, _ := builder.WorkflowAgent(llmClient, workflows)
-
-   // ResearchAgent - 研究助手
-   researchAgent, _ := builder.ResearchAgent(llmClient, sources)
+   // RAG：Spec.Retriever 与 Spec.Retrieval
+   ragAgent, _ := builder.Build(ctx, builder.Spec{
+       Client:    llmClient,
+       Retriever: retriever,
+       Retrieval: builder.RetrievalConfig{MaxDocuments: 4, MaxContextRunes: 12000},
+   })
 `)
 	fmt.Println("4. 声明式 Spec 说明:")
 	fmt.Print(`

@@ -45,7 +45,7 @@ func eraseBuildRules(ctx context.Context, root string) error {
 	}{
 		{"EraseRequired 条件齐备", builder.ModelCache{Cache: newCache(), TTL: time.Minute, TagKey: tagKey, Erase: builder.EraseRequired}, true, ""},
 		{"EraseRequired 且 TTL 超过 EraseWithin", builder.ModelCache{Cache: newCache(), TTL: time.Hour, TagKey: tagKey, Erase: builder.EraseRequired}, true, "EraseWithin"},
-		{"EraseRequired 且缓存不支持 Tagged", builder.ModelCache{Cache: untaggedCache{newCache()}, TTL: time.Minute, TagKey: tagKey, Erase: builder.EraseRequired}, true, "cache.Tagged"},
+		{"EraseRequired 且缓存不支持 Tagged", builder.ModelCache{Cache: untaggedCache{newCache()}, TTL: time.Minute, TagKey: tagKey, Erase: builder.EraseRequired}, true, "interfaces.TaggedCache"},
 		{"EraseRequired 且 TagKey 不足 32 字节", builder.ModelCache{Cache: newCache(), TTL: time.Minute, TagKey: []byte("short"), Erase: builder.EraseRequired}, true, "TagKey"},
 		{"EraseRequired 且记忆未配置 OnErase", builder.ModelCache{Cache: newCache(), TTL: time.Minute, TagKey: tagKey, Erase: builder.EraseRequired}, false, "OnErase"},
 		{"EraseAuto 且记忆未配置 OnErase（静默退回 TTL）", builder.ModelCache{Cache: newCache(), TTL: time.Minute, TagKey: tagKey}, false, ""},

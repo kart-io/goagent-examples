@@ -112,7 +112,7 @@ func (c *collector) collectMarkdown(repo, rel, path string) error {
 	if err != nil {
 		return fmt.Errorf("打开 %s: %w", path, err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	// 围栏代码块里的 `# 注释` 不是标题。
 	section, inFence := "概述", false

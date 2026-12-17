@@ -1,10 +1,11 @@
 package main
 
 import (
-	"github.com/kart-io/goagent/codec/json"
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/kart-io/goagent/codec/json"
 
 	"github.com/stretchr/testify/require"
 

@@ -145,11 +145,12 @@ func quickAgentWithTools(apiKey, prompt string, tools ...interfaces.Tool) *build
 func chatbot(apiKey string) *builder.ConfigurableAgent {
 	llm := mustCreateLLM(apiKey)
 
-	agent, err := builder.Build(context.Background(), builder.ConfigureForChatbot(builder.Spec{
+	agent, err := builder.Build(context.Background(), builder.Spec{
 		Client:       llm,
-		SystemPrompt: "你是友好的聊天机器人", Loop: builder.LoopConfig{MaxIterations: 10,
-			Timeout: 5 * time.Minute},
-	}))
+		SystemPrompt: "你是友好的聊天机器人",
+		Model:        builder.ModelConfig{Temperature: 0.8, TemperatureSet: true},
+		Loop:         builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute},
+	})
 	if err != nil {
 		panic(fmt.Sprintf("创建 Agent 失败: %v", err))
 	}

@@ -109,7 +109,7 @@ func TestRetrieverRequiresAlias(t *testing.T) {
 		t.Fatal("alias 不存在时应报错")
 	}
 	if code := agentErrors.KindOf(err); code != agentErrors.KindNotFound {
-		t.Errorf("错误码 = %v，期望 CodeNotFound（%v）", code, err)
+		t.Errorf("错误分类 = %v，期望 KindNotFound（%v）", code, err)
 	}
 	if !strings.Contains(err.Error(), "先运行 ka ingest") {
 		t.Errorf("错误信息缺少提示: %v", err)
@@ -297,7 +297,7 @@ func TestRebuildRejectsEmptyChunks(t *testing.T) {
 	for _, chunks := range [][]Chunk{nil, {}} {
 		_, err := e.idx.Rebuild(ctx, "k2", chunks)
 		if !agentErrors.IsKind(err, agentErrors.KindInvalidInput) {
-			t.Fatalf("错误 = %v，期望 CodeInvalidInput", err)
+			t.Fatalf("错误 = %v，期望 KindInvalidInput", err)
 		}
 	}
 	if cur, err := e.idx.Current(ctx); err != nil || cur != live {

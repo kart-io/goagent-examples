@@ -150,7 +150,7 @@ func newEmbedder(ctx context.Context, live bool) (llm.EmbeddingClient, string, e
 	if err != nil {
 		return nil, "", fmt.Errorf("探测嵌入维度失败: %w", err)
 	}
-	return p, fmt.Sprintf("gemini/%s/%d", p.Config.EmbeddingModel, len(probe)), nil
+	return p, fmt.Sprintf("gemini/%s/%d", p.EmbeddingModel(), len(probe)), nil
 }
 
 // hashEmbedder 把字符二元组哈希累加到固定维度，确定且非零，只供离线演示与测试，不具语义。

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"github.com/kart-io/goagent/codec/json"
 	"errors"
 	"os"
 	"slices"
@@ -11,6 +10,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+
+	"github.com/kart-io/goagent/codec/json"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"

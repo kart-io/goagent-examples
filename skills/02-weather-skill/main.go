@@ -31,14 +31,14 @@ import (
 	"os"
 	"time"
 
-	"github.com/kart-io/goagent/codec"
-	"github.com/kart-io/goagent/codec/json"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/config"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/handler"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/llmtools"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/skill"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/svc"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/types"
+	"github.com/kart-io/goagent/codec"
+	"github.com/kart-io/goagent/codec/json"
 	"github.com/kart-io/goagent/interfaces"
 )
 

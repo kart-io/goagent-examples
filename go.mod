@@ -7,17 +7,18 @@ require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
-	github.com/kart-io/goagent v0.72.0
-	github.com/kart-io/goagent-contrib/acp v0.4.1-0.20261212150003-56e7fe6223a6
-	github.com/kart-io/goagent-contrib/durable/pgstore v0.10.1-0.20261212150003-56e7fe6223a6
-	github.com/kart-io/goagent-contrib/memory/qdrant v0.3.1-0.20261212150003-56e7fe6223a6
-	github.com/kart-io/goagent-contrib/tools/search v0.0.0-20261213064800-6d04216827eb
+	github.com/kart-io/goagent v0.77.0
+	github.com/kart-io/goagent-contrib/acp v0.5.0
+	github.com/kart-io/goagent-contrib/durable/pgstore v0.11.0
+	github.com/kart-io/goagent-contrib/memory/qdrant v0.4.0
+	github.com/kart-io/goagent-contrib/tools/search v0.0.0-20261217090605-acd328830e53
 	github.com/mattn/go-sqlite3 v1.14.32
 	github.com/qdrant/go-client v1.16.0
 	github.com/stretchr/testify v1.12.1
 	github.com/yuin/goldmark v1.8.7
 	go.opentelemetry.io/otel/sdk v1.47.0
 	go.opentelemetry.io/otel/trace v1.47.0
+	golang.org/x/sync v0.25.0
 	golang.org/x/text v0.44.0
 	google.golang.org/genai v1.79.1
 )
@@ -73,7 +74,6 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/net v0.64.0 // indirect
-	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	google.golang.org/genproto/googleapis/api v0.0.0-20260928230214-8a89bd6388cc // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260928230214-8a89bd6388cc // indirect

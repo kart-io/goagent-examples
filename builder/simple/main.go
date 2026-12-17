@@ -5,7 +5,7 @@
 // 1. 最简单的 Agent 创建（3 行代码）
 // 2. 带工具的 Agent
 // 3. 调整常用配置（MaxIterations, Temperature, OutputFormat）
-// 4. 使用快速构建函数
+// 4. 用显式 Spec 构建场景 Agent
 // 5. 输出格式控制（预定义格式和自定义格式）
 package main
 
@@ -67,7 +67,7 @@ func main() {
 	example3ConfiguredAgent(apiKey, providerName)
 
 	// 示例 4: 使用快速构建函数
-	example4QuickAgent(apiKey, providerName)
+	example4SpecAgent(apiKey, providerName)
 
 	// 示例 5: 输出格式控制
 	example5OutputFormat(apiKey, providerName)
@@ -203,11 +203,11 @@ func example3ConfiguredAgent(apiKey, providerName string) {
 	fmt.Println()
 }
 
-// 示例 4: 使用快速构建函数
+// 示例 4: 用显式 Spec 构建场景 Agent
 //
-// 快速构建函数提供了最简单的 API（1 行代码）
-func example4QuickAgent(apiKey, providerName string) {
-	fmt.Println("--- 示例 4: 使用快速构建函数 ---")
+// 场景差异只体现在 Spec 字段上，直接交给 builder.Build
+func example4SpecAgent(apiKey, providerName string) {
+	fmt.Println("--- 示例 4: 用显式 Spec 构建场景 Agent ---")
 
 	// 创建 LLM 客户端
 	llmClient, err := createLLMClient(apiKey, providerName)
@@ -215,22 +215,32 @@ func example4QuickAgent(apiKey, providerName string) {
 		log.Fatalf("创建 %s 客户端失败: %v", providerName, err)
 	}
 
-	// 方式 1: 使用 QuickAgent（最简单）
-	agent1, err := builder.QuickAgent(llmClient, "你是一个问答助手。")
+	// 方式 1: 最小 Spec，只设置模型与系统提示词
+	agent1, err := builder.Build(context.Background(), builder.Spec{
+		Client:       llmClient,
+		SystemPrompt: "你是一个问答助手。",
+		Loop:         builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute},
+	})
 	if err != nil {
-		log.Printf("QuickAgent 创建失败: %v", err)
+		log.Printf("问答 Agent 创建失败: %v", err)
 	} else {
 		result, _ := agent1.AsRunnable().Invoke(context.Background(), "什么是 Go 语言？")
-		fmt.Printf("QuickAgent 输出: %v\n", result.Result)
+		fmt.Printf("问答 Agent 输出: %v\n", result.Result)
 	}
 
-	// 方式 2: 使用场景预设 - ChatAgent
-	agent2, err := builder.ChatAgent(llmClient, "小明")
+	// 方式 2: 对话场景，调高温度并通过 Metadata 记录用户
+	agent2, err := builder.Build(context.Background(), builder.Spec{
+		Client:       llmClient,
+		SystemPrompt: "You are a helpful assistant chatting with 小明.",
+		Model:        builder.ModelConfig{Temperature: 0.8, TemperatureSet: true},
+		Loop:         builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute},
+		Metadata:     map[string]any{"type": "chatbot", "user_name": "小明"},
+	})
 	if err != nil {
-		log.Printf("ChatAgent 创建失败: %v", err)
+		log.Printf("对话 Agent 创建失败: %v", err)
 	} else {
 		result, _ := agent2.AsRunnable().Invoke(context.Background(), "你好！")
-		fmt.Printf("ChatAgent 输出: %v\n", result.Result)
+		fmt.Printf("对话 Agent 输出: %v\n", result.Result)
 	}
 
 	fmt.Println()
