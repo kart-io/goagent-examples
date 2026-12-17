@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kart-io/goagent/builder"
 	"github.com/kart-io/goagent/cache"
 	"github.com/kart-io/goagent/core/middleware"
+	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
 	"github.com/kart-io/goagent/store/memory"
@@ -131,7 +134,7 @@ func dynamicPromptDemo() {
 	}
 
 	// Create dynamic prompt middleware
-	dynamicPrompt := middleware.NewDynamicPromptMiddleware(promptModifier)
+	dynamicPrompt := newDynamicPrompt(promptModifier)
 
 	// Create handler that echoes the modified prompt
 	handler := func(ctx context.Context, req *middleware.MiddlewareRequest) (*middleware.MiddlewareResponse, error) {
@@ -219,7 +222,7 @@ func demoTool(name string) interfaces.Tool {
 // rateLimiterDemo demonstrates rate limiting
 func rateLimiterDemo() {
 	// Create rate limiter (3 requests per 5 seconds)
-	rateLimiter := middleware.NewRateLimiterMiddleware(3, 5*time.Second)
+	rateLimiter := newRateLimiter(3, 5*time.Second)
 
 	// Simple handler
 	handler := func(ctx context.Context, req *middleware.MiddlewareRequest) (*middleware.MiddlewareResponse, error) {
@@ -291,7 +294,7 @@ func completeAgentDemo() {
 	chain := middleware.NewMiddlewareChain(agentHandler)
 
 	// 1. Authentication middleware
-	authMiddleware := middleware.NewAuthenticationMiddleware(func(ctx context.Context, req *middleware.MiddlewareRequest) (bool, error) {
+	authMiddleware := newAuthentication(func(ctx context.Context, req *middleware.MiddlewareRequest) (bool, error) {
 		// Check if user is authenticated
 		if userName, ok := req.Metadata["user_name"]; ok && userName != "" {
 			return true, nil
@@ -300,7 +303,7 @@ func completeAgentDemo() {
 	})
 
 	// 2. Validation middleware
-	validationMiddleware := middleware.NewValidationMiddleware(
+	validationMiddleware := newValidation(
 		func(req *middleware.MiddlewareRequest) error {
 			// Validate input is not empty
 			if req.Input == nil || fmt.Sprintf("%v", req.Input) == "" {
@@ -318,7 +321,7 @@ func completeAgentDemo() {
 	)
 
 	// 3. Dynamic prompt middleware
-	dynamicPrompt := middleware.NewDynamicPromptMiddleware(func(req *middleware.MiddlewareRequest) string {
+	dynamicPrompt := newDynamicPrompt(func(req *middleware.MiddlewareRequest) string {
 		if role, ok := req.Metadata["user_role"]; ok {
 			return fmt.Sprintf("[Role: %v] %v", role, req.Input)
 		}
@@ -326,7 +329,7 @@ func completeAgentDemo() {
 	})
 
 	// 4. Transform middleware (uppercase for demonstration)
-	transformMiddleware := middleware.NewTransformMiddleware(
+	transformMiddleware := newTransform(
 		func(input interface{}) (interface{}, error) {
 			// Transform input to uppercase
 			return strings.ToUpper(fmt.Sprintf("%v", input)), nil
@@ -338,10 +341,10 @@ func completeAgentDemo() {
 	)
 
 	// 5. Rate limiter
-	rateLimiter := middleware.NewRateLimiterMiddleware(10, 1*time.Minute)
+	rateLimiter := newRateLimiter(10, 1*time.Minute)
 
 	// 6. Circuit breaker
-	circuitBreaker := middleware.NewCircuitBreakerMiddleware(3, 30*time.Second)
+	circuitBreaker := newCircuitBreaker(3, 30*time.Second)
 
 	// 7. Logging
 	logger := middleware.NewLoggingMiddleware(func(msg string) {
@@ -406,4 +409,180 @@ func completeAgentDemo() {
 	// Check stored conversations
 	keys, _ := store.List(ctx, []string{"conversations", "agent-session-001"})
 	fmt.Printf("    - Stored conversations: %d\n", len(keys))
+}
+
+// 以下策略中间件由宿主按 middleware.Middleware 接口实现，策略随业务而定，不由框架内置。
+
+// newDynamicPrompt 用 modify 改写字符串输入，并附加 user_name 上下文。
+func newDynamicPrompt(modify func(*middleware.MiddlewareRequest) string) middleware.Middleware {
+	return middleware.NewMiddlewareFunc("dynamic-prompt", func(_ context.Context, req *middleware.MiddlewareRequest) (*middleware.MiddlewareRequest, error) {
+		prompt, ok := req.Input.(string)
+		if !ok {
+			return req, nil
+		}
+		modified := modify(req)
+		if modified == "" {
+			modified = prompt
+		}
+		if userName, ok := req.Metadata["user_name"]; ok {
+			modified += fmt.Sprintf("\n[Context: User=%v]", userName)
+		}
+		req.Input = modified
+		if req.Metadata == nil {
+			req.Metadata = map[string]interface{}{}
+		}
+		req.Metadata["original_prompt"] = prompt
+		req.Metadata["modified_prompt"] = modified
+		return req, nil
+	}, nil, nil)
+}
+
+// newRateLimiter 按 user_id 做固定窗口限流，窗口内超过 maxRequests 次的请求被拒绝。
+func newRateLimiter(maxRequests int, window time.Duration) middleware.Middleware {
+	type windowState struct {
+		count int
+		start time.Time
+	}
+	var mu sync.Mutex
+	windows := map[string]*windowState{}
+	return middleware.NewMiddlewareFunc("rate-limiter", func(_ context.Context, req *middleware.MiddlewareRequest) (*middleware.MiddlewareRequest, error) {
+		userID := "default"
+		if v, ok := req.Metadata["user_id"]; ok {
+			userID = fmt.Sprintf("%v", v)
+		}
+		now := time.Now()
+
+		mu.Lock()
+		for id, old := range windows {
+			if now.Sub(old.start) > window {
+				delete(windows, id)
+			}
+		}
+		w, ok := windows[userID]
+		if !ok {
+			w = &windowState{start: now}
+			windows[userID] = w
+		}
+		if w.count >= maxRequests {
+			mu.Unlock()
+			return nil, agentErrors.New(agentErrors.KindRateLimited,
+				fmt.Sprintf("rate limit exceeded: %d requests in %v", maxRequests, window))
+		}
+		w.count++
+		remaining, start := maxRequests-w.count, w.start
+		mu.Unlock()
+
+		if req.Metadata == nil {
+			req.Metadata = map[string]interface{}{}
+		}
+		req.Metadata["rate_limit_remaining"] = remaining
+		req.Metadata["rate_limit_reset"] = start.Add(window)
+		return req, nil
+	}, nil, nil)
+}
+
+// newAuthentication 在请求进入链路前调用 check，未通过则拒绝。
+func newAuthentication(check func(context.Context, *middleware.MiddlewareRequest) (bool, error)) middleware.Middleware {
+	return middleware.NewMiddlewareFunc("authentication", func(ctx context.Context, req *middleware.MiddlewareRequest) (*middleware.MiddlewareRequest, error) {
+		ok, err := check(ctx, req)
+		if err != nil {
+			return nil, fmt.Errorf("authentication error: %w", err)
+		}
+		if !ok {
+			return nil, agentErrors.New(agentErrors.KindPermissionDenied, "authentication failed: unauthorized")
+		}
+		if req.Metadata == nil {
+			req.Metadata = map[string]interface{}{}
+		}
+		req.Metadata["authenticated"] = true
+		return req, nil
+	}, nil, nil)
+}
+
+// newValidation 依次执行 validators，任一失败即拒绝请求。
+func newValidation(validators ...func(*middleware.MiddlewareRequest) error) middleware.Middleware {
+	return middleware.NewMiddlewareFunc("validation", func(_ context.Context, req *middleware.MiddlewareRequest) (*middleware.MiddlewareRequest, error) {
+		for _, validate := range validators {
+			if err := validate(req); err != nil {
+				return nil, fmt.Errorf("validation failed: %w", err)
+			}
+		}
+		if req.Metadata == nil {
+			req.Metadata = map[string]interface{}{}
+		}
+		req.Metadata["validated"] = true
+		return req, nil
+	}, nil, nil)
+}
+
+// newTransform 在请求前转换输入、响应后转换输出；任一函数为 nil 表示跳过。
+func newTransform(in, out func(interface{}) (interface{}, error)) middleware.Middleware {
+	var before func(context.Context, *middleware.MiddlewareRequest) (*middleware.MiddlewareRequest, error)
+	if in != nil {
+		before = func(_ context.Context, req *middleware.MiddlewareRequest) (*middleware.MiddlewareRequest, error) {
+			v, err := in(req.Input)
+			if err != nil {
+				return nil, fmt.Errorf("input transform failed: %w", err)
+			}
+			req.Input = v
+			return req, nil
+		}
+	}
+	var after func(context.Context, *middleware.MiddlewareResponse) (*middleware.MiddlewareResponse, error)
+	if out != nil {
+		after = func(_ context.Context, resp *middleware.MiddlewareResponse) (*middleware.MiddlewareResponse, error) {
+			if resp.Error != nil {
+				return resp, nil
+			}
+			v, err := out(resp.Output)
+			if err != nil {
+				return nil, fmt.Errorf("output transform failed: %w", err)
+			}
+			resp.Output = v
+			return resp, nil
+		}
+	}
+	return middleware.NewMiddlewareFunc("transform", before, after, nil)
+}
+
+// newCircuitBreaker 连续失败 maxFailures 次后熔断，resetTimeout 后放行探测请求。
+func newCircuitBreaker(maxFailures int, resetTimeout time.Duration) middleware.Middleware {
+	var (
+		mu       sync.Mutex
+		failures int
+		lastFail time.Time
+		open     bool
+	)
+	errOpen := agentErrors.New(agentErrors.KindUnavailable, "circuit breaker is open")
+	return middleware.NewMiddlewareFunc("circuit-breaker",
+		func(_ context.Context, req *middleware.MiddlewareRequest) (*middleware.MiddlewareRequest, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			if open && time.Since(lastFail) <= resetTimeout {
+				return nil, errOpen
+			}
+			return req, nil
+		},
+		func(_ context.Context, resp *middleware.MiddlewareResponse) (*middleware.MiddlewareResponse, error) {
+			if resp.Error == nil {
+				mu.Lock()
+				open, failures = false, 0
+				mu.Unlock()
+			}
+			return resp, nil
+		},
+		func(_ context.Context, err error) error {
+			if err == nil || errors.Is(err, errOpen) {
+				return err
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			failures++
+			lastFail = time.Now()
+			// 半开探测失败时 open 已为 true，failures 也已达阈值，直接重新熔断
+			if failures >= maxFailures {
+				open = true
+			}
+			return err
+		})
 }

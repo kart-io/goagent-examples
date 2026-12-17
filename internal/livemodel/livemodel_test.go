@@ -2,11 +2,14 @@ package livemodel
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 
+	"github.com/kart-io/goagent/codec/json"
 	"github.com/kart-io/goagent/core"
-	"github.com/kart-io/goagent/core/usage"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
 
@@ -116,15 +119,31 @@ func TestWrapKeepsDeclaredStreamMode(t *testing.T) {
 
 // Gemini 的思考 token 计入输出上限；不限制思考预算时，输出会以 MAX_TOKENS 截断。
 func TestGeminiCapsThinkingBudget(t *testing.T) {
+	var got struct {
+		Config struct {
+			MaxOutputTokens int `json:"maxOutputTokens"`
+			Thinking        struct {
+				Budget *int `json:"thinkingBudget"`
+			} `json:"thinkingConfig"`
+		} `json:"generationConfig"`
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.Decode(r.Body, &got); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = fmt.Fprint(w, `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}]}`+"\n\n")
+	}))
+	defer server.Close()
 	t.Setenv("GEMINI_API_KEY", "test-key")
+	t.Setenv("GEMINI_BASE_URL", server.URL)
 	c, err := New(Config{Provider: "gemini", Model: "gemini-2.5-flash"})
 	require.NoError(t, err)
-	p, ok := c.ToolStreamClient.(interface {
-		ResolveReasoning(*llm.CompletionRequest) *usage.ReasoningConfig
-	})
-	require.True(t, ok)
-	r := p.ResolveReasoning(&llm.CompletionRequest{})
-	require.NotNil(t, r)
-	require.Equal(t, usage.ReasoningConfig{BudgetTokens: GeminiThinkingBudget, BudgetSet: true}, *r)
+	_, err = llm.Complete(context.Background(), c, &llm.CompletionRequest{Messages: []llm.Message{llm.UserMessage("hi")}})
+	require.NoError(t, err)
+	require.NotNil(t, got.Config.Thinking.Budget, "请求须带 thinkingBudget")
+	require.Equal(t, GeminiThinkingBudget, *got.Config.Thinking.Budget)
+	require.Equal(t, MaxTokens, got.Config.MaxOutputTokens)
 	require.Less(t, GeminiThinkingBudget, MaxTokens)
 }

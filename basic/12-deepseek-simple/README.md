@@ -18,7 +18,7 @@ go run ./examples/basic/12-deepseek-simple
 | `mustCreateLLM` | `providers.NewDeepSeekWithOptions`，温度 0.7、最大 2000 tokens、超时 30 秒 |
 | `quickAgent` | 只设系统提示 |
 | `quickAgentWithTools` | 在 `quickAgent` 基础上配置 `Spec.Tools` 与 `IdentityConfig.Verbose: true` |
-| `chatbot` | 使用 `builder.ConfigureForChatbot(spec)` 预设 |
+| `chatbot` | `Spec.Model` 设置温度 0.8（`TemperatureSet: true`） |
 | `run` / `runWithTools` | 都调用 `AsRunnable().Invoke`，返回 `output.Result`，出错时 panic |
 | `simpleTool` | 用 `tools.NewFunctionToolBuilder` 创建只有一个 `input` 字符串参数的工具 |
 

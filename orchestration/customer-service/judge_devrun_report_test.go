@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"github.com/kart-io/goagent/codec/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/kart-io/goagent/codec/json"
 
 	"github.com/stretchr/testify/require"
 )

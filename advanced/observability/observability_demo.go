@@ -67,7 +67,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to create telemetry provider: %v", err)
 	}
-	defer provider.Shutdown(context.Background())
+	defer func() {
+		if err := provider.Shutdown(context.Background()); err != nil {
+			log.Printf("Failed to shut down telemetry provider: %v", err)
+		}
+	}()
 	fmt.Println("✓ Telemetry Provider created")
 
 	// 2. 创建 Tracer 和 Metrics
@@ -89,7 +93,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to create agent: %v", err)
 	}
-	defer agent.Shutdown(context.Background())
 	fmt.Println("✓ Agent created")
 
 	// 4. 演示追踪

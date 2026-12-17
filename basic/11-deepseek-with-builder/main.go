@@ -283,20 +283,21 @@ func runChatbotAgent(apiKey string) error {
 		return fmt.Errorf("创建 DeepSeek 客户端失败: %w", err)
 	}
 
-	// 使用聊天机器人预设配置
+	// 聊天场景用较高温度；TemperatureSet 为 true 温度才会下发
 	fmt.Println("🤖 创建聊天机器人 Agent...")
-	agent, err := builder.Build(context.Background(), builder.ConfigureForChatbot(builder.Spec{
+	ctx := context.Background()
+	agent, err := builder.Build(ctx, builder.Spec{
 		Client:       llmClient,
-		SystemPrompt: "你是一个友好、幽默的聊天机器人，喜欢用轻松的语气与用户交流。", Loop: builder.LoopConfig{MaxIterations: 10,
-			Timeout: 5 * time.Minute},
-	}))
+		SystemPrompt: "你是一个友好、幽默的聊天机器人，喜欢用轻松的语气与用户交流。",
+		Model:        builder.ModelConfig{Temperature: 0.8, TemperatureSet: true},
+		Loop:         builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute},
+	})
 	if err != nil {
 		return fmt.Errorf("构建 Agent 失败: %w", err)
 	}
 
 	// 运行多轮对话
 	fmt.Println("💬 开始对话...")
-	ctx := context.Background()
 
 	conversations := []string{
 		"你好！你能做什么？",
@@ -492,10 +493,10 @@ func runMockExample() {
 	fmt.Println("   - 调整温度和 tokens")
 	fmt.Println("   - 添加元数据")
 	fmt.Println()
-	fmt.Println("5️⃣  预设配置:")
-	fmt.Println("   - builder.ConfigureForChatbot(spec) - 聊天机器人配置")
-	fmt.Println("   - builder.ConfigureForRAG(spec) - RAG 系统配置")
-	fmt.Println("   - builder.ConfigureForAnalysis(spec) - 数据分析配置")
+	fmt.Println("5️⃣  场景配置:")
+	fmt.Println("   - 聊天机器人：Model.Temperature 0.8（需同时设 TemperatureSet）")
+	fmt.Println("   - RAG 系统：Spec.Retriever + Spec.Retrieval")
+	fmt.Println("   - 数据分析：Model.Temperature 0.1，Loop.MaxIterations 20")
 	fmt.Println()
 	fmt.Println("💡 完整代码示例:")
 	fmt.Println()

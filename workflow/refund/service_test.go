@@ -8,8 +8,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	agentErrors "github.com/kart-io/goagent/errors"
 	"github.com/kart-io/goagent-examples/workflow/refund"
+	agentErrors "github.com/kart-io/goagent/errors"
 )
 
 // A transactional test store copies state and commits only on success.

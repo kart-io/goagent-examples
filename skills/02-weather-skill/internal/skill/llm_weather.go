@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kart-io/goagent/codec/json"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/config"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/llmtools"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/svc"
 	"github.com/kart-io/goagent-examples/skills/02-weather-skill/internal/types"
+	"github.com/kart-io/goagent/codec/json"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
 )

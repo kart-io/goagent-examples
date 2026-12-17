@@ -73,7 +73,7 @@ func lookupTool(orders map[string]Order, runs *atomic.Int64, hooks Hooks) interf
 				return nil, err
 			}
 			return &interfaces.ToolOutput{Success: true, Result: string(data)}, nil
-		})
+		}).WithMetadata(interfaces.ToolMetadata{ReadOnly: true})
 }
 
 // watch 记下本次运行第一次真实模型请求的消息数，用来确认历史来自会话日志。

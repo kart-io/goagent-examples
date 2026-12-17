@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"github.com/kart-io/goagent/codec/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -15,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/kart-io/goagent/codec/json"
 
 	"github.com/stretchr/testify/require"
 )

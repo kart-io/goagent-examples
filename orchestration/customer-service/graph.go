@@ -268,7 +268,7 @@ func agentFactory(client *livemodel.Client, scope, prompt string, iterations int
 		if err != nil {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 		}
-		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: agent.AsRunnable(), Close: agent.Shutdown}, nil
+		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: agent.AsRunnable(), Close: func(context.Context) error { return nil }}, nil
 	}
 }
 

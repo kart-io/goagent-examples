@@ -31,7 +31,7 @@ func NewGemini(ctx context.Context, parallel int) (*Gemini, error) {
 	if err != nil {
 		return nil, fmt.Errorf("创建 Gemini 提供方失败: %w", err)
 	}
-	g := &Gemini{p: p, model: p.Config.EmbeddingModel, parallel: parallel}
+	g := &Gemini{p: p, model: p.EmbeddingModel(), parallel: parallel}
 	probe, err := withRetry(p.Embed, defaultRetry)(ctx, "维度探测")
 	if err != nil {
 		return nil, fmt.Errorf("探测嵌入维度失败: %w", err)

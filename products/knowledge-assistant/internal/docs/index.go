@@ -41,9 +41,9 @@ var errLockBusy = agentErrors.New(agentErrors.KindConflict, "重建索引锁被�
 // 语料未变时谁先重建都得到同一集合，后来者不再重新嵌入；换嵌入模型则必定重建。
 func ContentKey(modelID string, chunks []Chunk) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%q\x00", modelID)
+	_, _ = fmt.Fprintf(h, "%q\x00", modelID)
 	for _, c := range chunks {
-		fmt.Fprintf(h, "%q\x00%q\x00%q\x00", c.ID, c.Source, c.Text)
+		_, _ = fmt.Fprintf(h, "%q\x00%q\x00%q\x00", c.ID, c.Source, c.Text)
 	}
 	return "content-" + hex.EncodeToString(h.Sum(nil))
 }
@@ -103,7 +103,7 @@ func keyHash(key string) string {
 	return hex.EncodeToString(sum[:])[:12]
 }
 
-// Current 返回 alias 当前指向的集合；alias 不存在时返回 CodeNotFound。
+// Current 返回 alias 当前指向的集合；alias 不存在时返回 KindNotFound 错误。
 func (x *Index) Current(ctx context.Context) (string, error) {
 	aliases, err := x.client.ListAliases(ctx)
 	if err != nil {
@@ -199,7 +199,7 @@ func (x *Index) write(ctx context.Context, name string, chunks []Chunk) error {
 	if err != nil {
 		return err
 	}
-	defer store.Close()
+	defer func() { _ = store.Close() }()
 
 	for i := 0; i < len(chunks); i += writeBatch {
 		end := min(i+writeBatch, len(chunks))

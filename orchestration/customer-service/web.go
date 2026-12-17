@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"embed"
-	"github.com/kart-io/goagent/codec/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +11,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kart-io/goagent/codec/json"
 
 	agentErrors "github.com/kart-io/goagent/errors"
 
