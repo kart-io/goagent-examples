@@ -100,8 +100,13 @@ func (d Deps) buildAgent(ctx context.Context, _ mg.Version, r mg.Resources, ap t
 		Retrieval:    builder.RetrievalConfig{MaxDocuments: 4, MaxContextRunes: 12000},
 		Tools:        dispatcher.Tools(),
 		Model:        builder.ModelConfig{ModelCache: &d.Stores.Cache},
-		Context:      builder.ContextConfig{LongTermMemory: d.Stores.Memory},
-		Loop:         builder.LoopConfig{MaxIterations: 6, Timeout: 5 * time.Minute},
+		// 语料是运维采集的第一方文档，记忆只来自本用户自己的命名空间，两者都不触发污点审批；
+		// 需要人工确认的工具由上面的 approval 钩子单独拦截。
+		Context: builder.ContextConfig{
+			LongTermMemory: d.Stores.Memory,
+			TrustedSources: []builder.ContextSource{builder.ContextSourceRetrieval, builder.ContextSourceMemory},
+		},
+		Loop: builder.LoopConfig{MaxIterations: 6, Timeout: 5 * time.Minute},
 	}, nil, nil
 }
 

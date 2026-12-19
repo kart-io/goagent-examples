@@ -36,6 +36,8 @@
 3. Builder 检索 4 条文档证据，召回该用户的长期记忆，查模型缓存，未命中才调用模型。
 4. 模型可以调用记忆工具。`purge_my_memory` 和 `rebuild_docs_index` 会让任务停在 `waiting_approval`，任一实例上批准后由 Worker 续跑。
 
+检索证据和记忆召回都配置为可信来源（`ContextConfig.TrustedSources`），不会因 goagent 的上下文污点让 `memory_save` 等工具进入审批，审批只由产品的 approval 钩子决定。
+
 ## 组件选型与理由
 
 | 能力 | 选用 | 为什么 |
@@ -166,4 +168,5 @@ ingest 与审批触发的重建共用一把锁，在线时也可以执行。重�
 - **运维身份**：`recover-worker` 以固定的 `ops` Actor 调用，内置的 `TenantAuthorizer` 对这个系统级操作不设防（F20）。若要经 HTTP 暴露回收能力，须先实现区分运维身份的 Authorizer。
 - **密钥**：`KA_CACHE_TAG_KEY` 和模型 key 应来自密钥管理系统，不要放在 `.env`。
 - **重启策略**：交给编排系统时，非 Worker 实例可以自由重启；Worker 实例被强杀后须走故障转移，不能盲目重启。
+- **上下文信任**：产品把检索证据和长期记忆都当作可信来源。语料改为来自不受控的来源（用户上传、外部网页），或记忆抽取接入不受控的会话内容时，应从 `TrustedSources` 去掉对应来源，让框架在运行带污点后对非只读工具单独发起审批。
 - **文档向量**：Qdrant 是为了尽快开工的选择，后续计划改存 Postgres（见 FINDINGS 后续工作）。
