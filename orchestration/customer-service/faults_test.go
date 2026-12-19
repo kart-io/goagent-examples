@@ -40,13 +40,13 @@ func faultModelFor(token string, onReconcile func()) *livemodel.Client {
 	return livemodel.Wrap(&demomodel.Model{Calls: &calls, Respond: func(req *llm.CompletionRequest) llm.StreamChunk {
 		system := req.Messages[0].Content
 		switch {
-		case strings.HasPrefix(system, "你从一轮对话中抽取"):
+		case strings.Contains(system, "你从一轮对话中抽取"):
 			if m := notePattern.FindStringSubmatch(firstUser(req.Messages)); m != nil {
 				return jsonText(map[string]any{"memories": []map[string]any{
 					{"kind": "fact", "content": m[1], "keywords": []string{}, "entities": []string{}, "importance": 0.8},
 				}})
 			}
-		case strings.HasPrefix(system, "你维护长期记忆") && onReconcile != nil && strings.Contains(firstUser(req.Messages), token):
+		case strings.Contains(system, "你维护长期记忆") && onReconcile != nil && strings.Contains(firstUser(req.Messages), token):
 			onReconcile()
 		}
 		return respond(req)

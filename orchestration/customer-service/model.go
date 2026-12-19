@@ -83,9 +83,9 @@ func respond(req *llm.CompletionRequest) llm.StreamChunk {
 	system := req.Messages[0].Content
 	view, turn := currentTurn(req.Messages)
 	switch {
-	case strings.HasPrefix(system, "你从一轮对话中抽取"):
+	case strings.Contains(system, "你从一轮对话中抽取"):
 		return extractTurn(req.Messages)
-	case strings.HasPrefix(system, "你维护长期记忆"):
+	case strings.Contains(system, "你维护长期记忆"):
 		return reconcileTurn(req.Messages)
 	case strings.HasPrefix(system, "customer-service-triage"):
 		return triageTurn(view)
