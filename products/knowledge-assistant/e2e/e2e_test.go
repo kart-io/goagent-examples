@@ -501,7 +501,8 @@ func TestAcceptance(t *testing.T) {
 		}
 		for _, tt := range tests {
 			t.Run(tt.user, func(t *testing.T) {
-				task := ask(t, s.b.base, tt.user, "存储选型用什么")
+				// 召回只按用户原话查询；离线哈希嵌入器按汉字二元组打分，提问须与事实共享二元组（我们、们用）。
+				task := ask(t, s.b.base, tt.user, "我们用什么存储")
 				wantState(t, task, mg.Succeeded)
 				if got := resultText(task); strings.Contains(got, fact) != tt.want {
 					t.Errorf("回显含 %q = %v，期望 %v：\n%s", fact, !tt.want, tt.want, got)

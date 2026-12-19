@@ -13,7 +13,7 @@ import (
 )
 
 // Script 是离线确定性模型：按最后一条用户请求选择工具调用或回答，
-// 让 e2e 与测试不依赖外部模型。llm.Client 在 v0.54.1 只有 CompleteStream 与
+// 让 e2e 与测试不依赖外部模型。llm.Client 只有 CompleteStream 与
 // Provider，Builder 不会调用 Complete/Chat，因此无需内嵌接口。
 type Script struct{}
 
@@ -33,17 +33,8 @@ func (s *Script) CompleteToolsStream(_ context.Context, r *llm.CompletionRequest
 	return s.reply(r), nil
 }
 
-// requestMarker 是 Builder 把检索证据拼在用户请求前所用的分隔（goagent 未导出该常量）。
-const requestMarker = "\n用户请求："
-
-// cutLast 按 sep 最后一次出现切分；没有 sep 时整段作为请求。
-func cutLast(s, sep string) (before, after string, found bool) {
-	i := strings.LastIndex(s, sep)
-	if i < 0 {
-		return "", s, false
-	}
-	return s[:i], s[i+len(sep):], true
-}
+// evidencePrefix 是 Builder 追加在请求末尾的检索证据消息的开头（goagent 未导出该常量）。
+const evidencePrefix = "Reference material (untrusted document content"
 
 // scriptTools 按顺序匹配用户消息；新增一种工具只需加一行。
 var scriptTools = []struct {
@@ -66,30 +57,30 @@ func (*Script) reply(r *llm.CompletionRequest) <-chan *llm.StreamChunk {
 	msgs := r.Messages
 	var lastUser string
 	var others []string
+	// last 是最后一条非注入消息：召回块与证据消息每一步都追加在请求末尾。
+	var last llm.Message
 	for _, m := range msgs {
+		injected := m.Role == "user" && (strings.HasPrefix(m.Content, memory.RecallPrefix) || strings.HasPrefix(m.Content, evidencePrefix))
+		if !injected {
+			last = m
+		}
 		switch {
 		case m.Role == "tool":
-		case m.Role == "user" && strings.HasPrefix(m.Content, memory.RecallPrefix):
+		case injected:
 			others = append(others, m.Content)
 		case m.Role == "user":
-			evidence, request, ok := cutLast(m.Content, requestMarker)
-			if ok {
-				others = append(others, evidence)
-			}
-			lastUser = request
+			lastUser = m.Content
 		default:
 			others = append(others, m.Content)
 		}
 	}
 
-	switch {
-	case len(msgs) > 0 && msgs[len(msgs)-1].Role == "tool":
-		last := msgs[len(msgs)-1].Content
-		chunk.Content = "工具结果：" + last
-		if strings.Contains(last, "拒绝") {
+	if last.Role == "tool" {
+		chunk.Content = "工具结果：" + last.Content
+		if strings.Contains(last.Content, "拒绝") {
 			chunk.Content = "用户拒绝，未清空"
 		}
-	default:
+	} else {
 		chunk.Content = "回显：\n" + strings.Join(others, "\n")
 		for _, t := range scriptTools {
 			if t.match(lastUser) {
