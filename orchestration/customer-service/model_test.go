@@ -25,7 +25,8 @@ func ticketJSON(input string) string {
 
 func TestOfflineMemoryScripts(t *testing.T) {
 	const (
-		extract   = "你从一轮对话中抽取值得跨会话长期记住的信息"
+		// goagent 的抽取提示词以输出语言规则开头，任务说明在其后。
+		extract   = "输出语言规则：JSON 中的自然语言文本使用对话所用的语言。\n你从一轮对话中抽取值得跨会话长期记住的信息"
 		reconcile = "你维护长期记忆。给定一条新信息"
 		general   = "customer-service-general 通用成员"
 	)
