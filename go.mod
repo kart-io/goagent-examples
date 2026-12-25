@@ -12,6 +12,7 @@ require (
 	github.com/kart-io/goagent-contrib/durable/pgstore v0.13.0
 	github.com/kart-io/goagent-contrib/memory/qdrant v0.6.0
 	github.com/kart-io/goagent-contrib/tools/search v0.0.0-20261217090605-acd328830e53
+	github.com/kart-io/goagent-harness v0.1.0
 	github.com/mattn/go-sqlite3 v1.14.32
 	github.com/qdrant/go-client v1.16.0
 	github.com/stretchr/testify v1.12.1
