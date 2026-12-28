@@ -22,5 +22,5 @@ go run ./orchestration/harness-planning -state-dir "$dir" \
 ## 范围与限制
 
 - 全部组件为离线脚本，不调用模型；通过只说明控制契约成立，不代表模型质量或成本收益。
-- 只覆盖 `planning`，没有走 `preset`（它需要真实模型与沙箱工作区）；`preset` 的消费方验证仍待补。
+- 只覆盖 `planning`；`preset` 的消费方验证见 [harness-preset](../harness-preset/README.md)。
 - 返工（`Member.Reworkable`）与宿主修订稿未演示，见 harness 的 `planning/README.md`。
