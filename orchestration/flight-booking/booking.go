@@ -45,7 +45,7 @@ func Run(ctx context.Context, c Config, cmd Command) (out Result, err error) {
 	if s.graphs, err = durable.NewFileStore(filepath.Join(c.Dir, "graphs")); err != nil {
 		return out, err
 	}
-	unlock, err := s.business.Lock(ctx, cmd.ID)
+	ctx, unlock, err := s.business.Lock(ctx, cmd.ID)
 	if err != nil {
 		return out, err
 	}

@@ -23,10 +23,19 @@ go run ./examples/basic/07-smart-agent-with-tools
 3. **工具组合**：打印三个工具的名称与描述，依次调用时间工具与天气工具；最后打印一段把这些工具接入 Agent 的示例代码（只打印，不执行）：
 
 ```go
+// API 工具可发起 POST，不是只读工具，须经 Dispatcher 执行
+registry := tools.NewRegistry()
+for _, t := range []interfaces.Tool{createTimeTool(), createWeatherAPITool(), createAPITool()} {
+    if err := registry.Register(t); err != nil {
+        log.Fatal(err)
+    }
+}
+dispatcher, err := tools.NewDispatcher(registry, tools.DispatchConfig{})
+
 agent, err := builder.Build(ctx, builder.Spec{
     Client:       llmClient,
     SystemPrompt: "你是智能助手，可以获取时间和查询天气",
-    Tools:        []interfaces.Tool{createTimeTool(), createWeatherAPITool(), createAPITool()},
+    Tools:        dispatcher.Tools(),
 })
 output, err := agent.AsRunnable().Invoke(ctx, "现在几点了？北京的天气怎么样？")
 ```

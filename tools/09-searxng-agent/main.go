@@ -27,6 +27,7 @@ import (
 	"github.com/kart-io/goagent/llm"
 	"github.com/kart-io/goagent/llm/providers"
 	"github.com/kart-io/goagent/testing/mocks"
+	"github.com/kart-io/goagent/tools"
 	coresearch "github.com/kart-io/goagent/tools/search"
 )
 
@@ -197,6 +198,8 @@ func runSearchAgent(ctx context.Context, client llm.Client, searxURL string, eng
 		SystemPrompt: "You are a helpful research assistant. Always use the search tool to find up-to-date information " +
 			"and cite result URLs in your final answer.",
 		Tools: []interfaces.Tool{searchTool},
+		// 宿主确认搜索只读；登记会整体替换工具自述，外部内容标记须一并写上
+		ToolOverrides: map[string]tools.MetadataOverride{searchTool.Name(): {Danger: interfaces.DangerLow, ReadOnly: true, UntrustedOutput: true}},
 		Loop: builder.LoopConfig{
 			MaxIterations: 4,
 			Timeout:       30 * time.Second,

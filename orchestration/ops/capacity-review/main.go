@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kart-io/goagent-examples/orchestration/internal/livecase"
 	"github.com/kart-io/goagent/codec/json"
 
 	"github.com/google/uuid"
@@ -189,10 +190,11 @@ type counters struct{ created, closed atomic.Int64 }
 // deepTool 每次调用新建一个深评子 Agent（独立会话），参数只有 id，深评输入由宿主按可信数据生成。
 func deepTool(client *livemodel.Client, c *counters) (interfaces.Tool, error) {
 	return tools.NewRunnableToolFactory(func(ctx context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
+		sessionID := "deep/" + uuid.NewString()
 		agent, err := builder.Build(ctx, builder.Spec{
 			Client:       client,
 			SystemPrompt: deepPrompt,
-			Identity:     builder.IdentityConfig{DurableScope: "deep", SessionID: "deep/" + uuid.NewString()},
+			Identity:     builder.IdentityConfig{DurableScope: "deep", SessionID: sessionID},
 			Loop:         builder.LoopConfig{MaxIterations: 1},
 			Model:        builder.ModelConfig{MaxTokens: reviewMaxTokens},
 		})
@@ -200,7 +202,7 @@ func deepTool(client *livemodel.Client, c *counters) (interfaces.Tool, error) {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 		}
 		c.created.Add(1)
-		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: agent.AsRunnable(), Close: func(context.Context) error { c.closed.Add(1); return nil }}, nil
+		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: livecase.InSession(sessionID, agent), Close: func(context.Context) error { c.closed.Add(1); return nil }}, nil
 	}, tools.RunnableToolConfig[any, *builder.AgentOutput]{
 		// 每次深评只发一个模型请求；Timeout 不含排队，按单次请求留出余量。
 		Name: "deep_review", Description: "逐项深评一个工作负载的容量建议", Version: "v1", ModelInvoking: true, CleanupTimeout: 10 * time.Second,

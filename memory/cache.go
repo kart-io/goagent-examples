@@ -85,16 +85,18 @@ func configErr(what string, err error, want string) check {
 	return check{what + "（错误：" + fmt.Sprint(err) + "）", got, outcome{code: agentErrors.KindInvalidConfig, hasWant: true}}
 }
 
-// eraseOp 是一种删除操作；session 已先被退回到空（重新生成），Rewound 按宿主契约紧跟其后调用。
+// eraseOp 是一种删除操作；session 已先被退回到空（重新生成），seq 是该回退事件的序号，Rewound 按宿主契约紧跟其后调用。
 type eraseOp struct {
 	name string
-	do   func(context.Context, *env, string) error
+	do   func(ctx context.Context, e *env, id string, seq int64) error
 }
 
 var eraseOps = []eraseOp{
-	{"Forget", func(ctx context.Context, e *env, id string) error { return e.mem.Forget(ctx, id) }},
-	{"Rewound", func(ctx context.Context, e *env, _ string) error { return e.mem.Rewound(ctx, "s-cache", 0) }},
-	{"Purge", func(ctx context.Context, e *env, _ string) error { return e.mem.Purge(ctx) }},
+	{"Forget", func(ctx context.Context, e *env, id string, _ int64) error { return e.mem.Forget(ctx, id) }},
+	{"Rewound", func(ctx context.Context, e *env, _ string, seq int64) error {
+		return e.mem.Rewound(ctx, "s-cache", 0, seq)
+	}},
+	{"Purge", func(ctx context.Context, e *env, _ string, _ int64) error { return e.mem.Purge(ctx) }},
 }
 
 func eraseMatrix(ctx context.Context, w io.Writer, root string) error {
@@ -174,17 +176,18 @@ func eraseCase(ctx context.Context, root, name string, mode builder.EraseMode, o
 	if _, err := ask(); err != nil {
 		return res, err
 	}
-	if err := e.regenerate(ctx, "s-cache"); err != nil {
+	if _, err := e.regenerate(ctx, "s-cache"); err != nil {
 		return res, err
 	}
 	if res.regenHits, err = ask(); err != nil {
 		return res, err
 	}
 	res.sizeBefore = c.GetStats().Size
-	if err := e.regenerate(ctx, "s-cache"); err != nil {
+	seq, err := e.regenerate(ctx, "s-cache")
+	if err != nil {
 		return res, err
 	}
-	if err := op.do(actx, e, r.ID); err != nil {
+	if err := op.do(actx, e, r.ID, seq); err != nil {
 		return res, err
 	}
 	res.sizeAfter = c.GetStats().Size
@@ -249,10 +252,11 @@ func rewoundRestores(ctx context.Context, w io.Writer, root string) error {
 			to = ev.Seq
 		}
 	}
-	if _, err := session.Rewind(ctx, e.sessions, sid, to, session.LastSeq(evs)); err != nil {
+	seq, err := session.Rewind(ctx, e.sessions, sid, to, session.LastSeq(evs))
+	if err != nil {
 		return err
 	}
-	if err := e.mem.Rewound(actx, sid, to); err != nil {
+	if err := e.mem.Rewound(actx, sid, to, seq); err != nil {
 		return err
 	}
 	afterRewind, err := e.mem.Recall(actx, memory.Query{})

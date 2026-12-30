@@ -356,7 +356,7 @@ func changeKey(id, hash string) string { return "demo-db/" + id + "/" + hash }
 // applyChange 模拟执行变更：按工单 id+整张工单哈希去重，崩溃重试也只执行一次，返回原回执。
 func applyChange(ctx context.Context, store durable.Store, r Review, applies *atomic.Int64) (string, error) {
 	key := changeKey(r.Ticket.ID, r.Hash)
-	unlock, err := store.Lock(ctx, key)
+	ctx, unlock, err := store.Lock(ctx, key)
 	if err != nil {
 		return "", err
 	}

@@ -7,12 +7,12 @@ require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
-	github.com/kart-io/goagent v0.79.2
-	github.com/kart-io/goagent-contrib/acp v0.7.0
-	github.com/kart-io/goagent-contrib/durable/pgstore v0.13.0
-	github.com/kart-io/goagent-contrib/memory/qdrant v0.6.0
-	github.com/kart-io/goagent-contrib/tools/search v0.0.0-20261217090605-acd328830e53
-	github.com/kart-io/goagent-harness v0.1.0
+	github.com/kart-io/goagent v0.89.0
+	github.com/kart-io/goagent-contrib/acp v0.9.0
+	github.com/kart-io/goagent-contrib/durable/pgstore v0.15.0
+	github.com/kart-io/goagent-contrib/memory/qdrant v0.8.0
+	github.com/kart-io/goagent-contrib/tools/search v0.1.0
+	github.com/kart-io/goagent-harness v0.1.1
 	github.com/mattn/go-sqlite3 v1.14.32
 	github.com/qdrant/go-client v1.16.0
 	github.com/stretchr/testify v1.12.1

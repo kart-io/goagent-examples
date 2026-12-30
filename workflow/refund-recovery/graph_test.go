@@ -10,6 +10,7 @@ import (
 
 	"github.com/kart-io/goagent/codec/json"
 
+	"github.com/kart-io/goagent/core/durable"
 	"github.com/kart-io/goagent/workflow"
 	"github.com/stretchr/testify/require"
 )
@@ -69,7 +70,7 @@ func TestRefundGraphRecoveryAcrossProcesses(t *testing.T) {
 	require.NotEmpty(t, completed.Snapshot.State.ReceiptID)
 	var key, receipt string
 	require.NoError(t, ledger.db.QueryRow("SELECT execution_key,receipt_id FROM refunds").Scan(&key, &receipt))
-	require.Equal(t, wait.Snapshot.Key, key)
+	require.Equal(t, durable.ChildKey(wait.Snapshot.Key, "tool/issue_refund"), key)
 	require.Equal(t, receipt, completed.Snapshot.State.ReceiptID)
 	invoke(0)
 	count(1)

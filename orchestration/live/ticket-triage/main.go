@@ -108,10 +108,11 @@ func orderLookupTool(runs *atomic.Int64) (interfaces.Tool, error) {
 // policyAgentTool 每次调用新建子 Agent 和唯一会话；父对话不会传入子会话。
 func policyAgentTool(client *livemodel.Client, mem session.Store, created, closed *atomic.Int64) (interfaces.Tool, error) {
 	return tools.NewRunnableToolFactory(func(ctx context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
+		sessionID := "policy/" + uuid.NewString()
 		child, err := builder.Build(ctx, builder.Spec{
 			Client:       client,
 			SystemPrompt: refundPolicy + "\n你只依据上述政策判断，回答“符合”或“不符合”并引用条款编号，不超过两句话。",
-			Identity:     builder.IdentityConfig{DurableScope: "policy", SessionID: "policy/" + uuid.NewString()},
+			Identity:     builder.IdentityConfig{DurableScope: "policy", SessionID: sessionID},
 			Context:      builder.ContextConfig{SessionLog: mem},
 			Loop:         builder.LoopConfig{MaxIterations: 2},
 			Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
@@ -120,7 +121,7 @@ func policyAgentTool(client *livemodel.Client, mem session.Store, created, close
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 		}
 		created.Add(1)
-		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: child.AsRunnable(), Close: func(context.Context) error { closed.Add(1); return nil }}, nil
+		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: livecase.InSession(sessionID, child), Close: func(context.Context) error { closed.Add(1); return nil }}, nil
 	}, tools.RunnableToolConfig[any, *builder.AgentOutput]{
 		Name: "policy_agent", Description: "退款政策专家：判断给定订单信息是否符合退款政策", Version: "v1", ModelInvoking: true, CleanupTimeout: 10 * time.Second,
 		ArgsSchema: `{"type":"object","properties":{"question":{"type":"string","description":"包含订单查询结果的问题"}},"required":["question"],"additionalProperties":false}`,

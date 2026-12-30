@@ -158,6 +158,8 @@ func run(ctx context.Context, model llm.ToolStreamClient, failAudit bool) (resul
 		Client:       model,
 		SystemPrompt: "你是商品顾问。",
 		Loop:         builder.LoopConfig{MaxIterations: 4},
+		// 插件不能自行确认只读，由宿主核对后登记
+		ToolOverrides: map[string]tools.MetadataOverride{"check_stock": {Danger: interfaces.DangerLow, ReadOnly: true}, "quote_price": {Danger: interfaces.DangerLow, ReadOnly: true}},
 	})
 	if err != nil {
 		return result{}, errors.Join(err, host.Stop(context.Background()))

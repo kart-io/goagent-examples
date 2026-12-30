@@ -135,10 +135,11 @@ func expertTool(client *livemodel.Client, c *counters, opt options, shared *[]in
 				return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 			}
 		}
+		sessionID := "expert/" + uuid.NewString()
 		agent, err := builder.Build(ctx, builder.Spec{
 			Client:       client,
 			SystemPrompt: expertPrompt,
-			Identity:     builder.IdentityConfig{DurableScope: "expert", SessionID: "expert/" + uuid.NewString()},
+			Identity:     builder.IdentityConfig{DurableScope: "expert", SessionID: sessionID},
 			Tools:        expertTools,
 			Loop:         builder.LoopConfig{MaxIterations: 4},
 			Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
@@ -147,7 +148,7 @@ func expertTool(client *livemodel.Client, c *counters, opt options, shared *[]in
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 		}
 		c.created.Add(1)
-		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: agent.AsRunnable(), Close: func(context.Context) error { c.closed.Add(1); return nil }}, nil
+		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: livecase.InSession(sessionID, agent), Close: func(context.Context) error { c.closed.Add(1); return nil }}, nil
 	}, tools.RunnableToolConfig[any, *builder.AgentOutput]{
 		Name: "finance_expert", Description: "财务专家：负责汇率换算与税费计算", Version: "v1", ModelInvoking: true,
 		MaxDepth: opt.expertMaxDepth, CleanupTimeout: 10 * time.Second,

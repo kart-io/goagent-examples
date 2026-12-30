@@ -186,7 +186,7 @@ func toolSelectorDemo() {
 	}
 	for _, query := range queries {
 		model := &offeredTools{ScriptedClient: mocks.NewScriptedClient(mocks.TextReply("answer", "done"))}
-		agent, err := builder.Build(context.Background(), builder.Spec{Client: model, Tools: []interfaces.Tool{demoTool("calculator"), demoTool("search"), demoTool("file_reader"), demoTool("translator")}, Loop: builder.LoopConfig{MaxIterations: 2}, Hooks: builder.HooksConfig{ToolFilters: []builder.HookRule[builder.ToolFilterHook]{{Spec: tools.HookSpec{Name: "keyword", Version: "v1"}, Hook: byKeyword}}}})
+		agent, err := builder.Build(context.Background(), builder.Spec{Client: model, Tools: []interfaces.Tool{demoTool("calculator"), demoTool("search"), demoTool("file_reader"), demoTool("translator")}, ToolOverrides: map[string]tools.MetadataOverride{"calculator": {Danger: interfaces.DangerLow, ReadOnly: true}, "search": {Danger: interfaces.DangerLow, ReadOnly: true}, "file_reader": {Danger: interfaces.DangerLow, ReadOnly: true}, "translator": {Danger: interfaces.DangerLow, ReadOnly: true}}, Loop: builder.LoopConfig{MaxIterations: 2}, Hooks: builder.HooksConfig{ToolFilters: []builder.HookRule[builder.ToolFilterHook]{{Spec: tools.HookSpec{Name: "keyword", Version: "v1"}, Hook: byKeyword}}}})
 		if err == nil {
 			_, err = agent.AsRunnable().Invoke(context.Background(), query)
 		}

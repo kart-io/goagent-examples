@@ -108,7 +108,7 @@ env -u GOROOT GOWORK=off go run . demo -auto -live \
 
 也可先 `serve -live -provider ...`，再用原 `client` 命令连接。`-live` 只设置在服务端；客户端不创建模型。省略 `-model` 时读取 `DEEPSEEK_MODEL` 或 `GEMINI_MODEL`，再使用上述默认模型。Gemini 默认思考预算512、总输出上限2048，已验证模型为2.5 Flash。
 
-三个成功业务案例各发起一次模型请求：cross/mcp 在用户批准后生成摘要，remote 通过外部 A2A Agent 生成摘要。模型经真实 Builder 在 DurableGraph 节点中执行，并使用稳定 durable scope；成功回放不再次调用模型。审批仍由用户或显式 `-auto` 合成输入决定，模型没有审批权限。reject 分支和 cancel 案例不发起生成请求；cancel 验证的是任务执行器取消，不是取消正在生成的上游模型请求。
+三个成功业务案例各发起一次模型请求：cross/mcp 在用户批准后生成摘要，remote 通过外部 A2A Agent 生成摘要。模型经真实 Builder 在 DurableGraph 节点中执行，并使用稳定 durable scope；Agent 实例绑定首个会话，所以每次生成各建一个实例；成功回放不再次调用模型。审批仍由用户或显式 `-auto` 合成输入决定，模型没有审批权限。reject 分支和 cancel 案例不发起生成请求；cancel 验证的是任务执行器取消，不是取消正在生成的上游模型请求。
 
 每个模型请求上限60秒/2048输出tokens；进程默认最多3次Provider调用，硬上限可设1–20，不做自动重试。模型正文必须包含 `PROTOCOL-LIVE-OK` 且供应商返回正数token总量，缺失即失败。任务结果增加 `model_evidence`（提供方、请求模型名、原始token用量），CLI结束时输出本进程请求数。上游返回的总量原样保存，不将 reasoning 等子项重复相加。
 

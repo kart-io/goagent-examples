@@ -328,14 +328,22 @@ if err != nil {
     log.Fatal(err)
 }
 
+// API 工具可发起 POST，不是只读工具，须经 Dispatcher 执行
+registry := tools.NewRegistry()
+for _, t := range []interfaces.Tool{createTimeTool(), createWeatherAPITool(), createAPITool()} {
+    if err := registry.Register(t); err != nil {
+        log.Fatal(err)
+    }
+}
+dispatcher, err := tools.NewDispatcher(registry, tools.DispatchConfig{})
+if err != nil {
+    log.Fatal(err)
+}
+
 agent, err := builder.Build(context.Background(), builder.Spec{
     Client:       llmClient,
     SystemPrompt: "你是智能助手，可以获取时间和查询天气",
-    Tools: []interfaces.Tool{
-        createTimeTool(),
-        createWeatherAPITool(),
-        createAPITool(),
-    },
+    Tools:        dispatcher.Tools(),
     Loop: builder.LoopConfig{
         MaxIterations: 10,
         Timeout:       5 * time.Minute,
@@ -375,10 +383,15 @@ fmt.Printf("Agent 回复: %v\n", output.Result)
 //    import "github.com/kart-io/goagent/llm/providers"
 //    llmClient := providers.NewOpenAIClient(os.Getenv("OPENAI_API_KEY"), "gpt-4")
 //
-// 3. 创建 Agent
+// 3. 创建 Agent（API 工具可发起 POST，不是只读工具，须经 Dispatcher 执行）
+//    registry := tools.NewRegistry()
+//    for _, t := range []interfaces.Tool{timeTool, weatherTool, apiTool} {
+//        if err := registry.Register(t); err != nil { ... }
+//    }
+//    dispatcher, err := tools.NewDispatcher(registry, tools.DispatchConfig{})
 //    agent, err := builder.Build(context.Background(), builder.Spec{
 //        Client: llmClient,
-//        Tools:  []interfaces.Tool{timeTool, weatherTool, apiTool},
+//        Tools:  dispatcher.Tools(),
 //    })
 //
 // 4. 运行 Agent

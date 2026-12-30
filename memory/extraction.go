@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/kart-io/goagent/llm"
 	"github.com/kart-io/goagent/memory"
@@ -52,7 +53,12 @@ func crossSessionRecall(ctx context.Context, w io.Writer, root string) error {
 	if _, err := e.mem.ProcessPending(ctx); err != nil {
 		return err
 	}
-	_, out, err := e.turn(ctx, a, alice, "sB", "我住在哪个城市？")
+	// Agent 实例绑定首个会话，会话 B 另建实例，两者共用长期记忆。
+	b, err := e.agent(chat, nil)
+	if err != nil {
+		return err
+	}
+	_, out, err := e.turn(ctx, b, alice, "sB", "我住在哪个城市？")
 	if err != nil {
 		return err
 	}
@@ -123,6 +129,7 @@ func enqueueIdempotent(ctx context.Context, w io.Writer, root string) error {
 		processed, states = append(processed, n), append(states, j.Status)
 		if n == 1 && j.Status == memory.JobPending {
 			_, _ = fmt.Fprintf(w, "    第 1 次处理失败：Attempts=%d，Error=%q\n", j.Attempts, j.Error)
+			e.clock.Advance(j.RetryAt.Sub(e.clock.Now())) // 失败后要等到 RetryAt 才重试
 		}
 	}
 	// 完成之后再次登记（例如回放已完成的轮次）也不产生新任务。
@@ -273,10 +280,7 @@ func extractionFailures(ctx context.Context, w io.Writer, root string) error {
 	if _, err := e.mem.Remember(actx, memory.Record{ID: "home", Kind: memory.KindFact, Content: "用户住在上海", Importance: 0.8}); err != nil {
 		return err
 	}
-	a, err := e.agent(routedClient(5, route{reply: "好的"}), nil)
-	if err != nil {
-		return err
-	}
+	chat := routedClient(5, route{reply: "好的"})
 	// 非法 JSON 时 Worker 在同一次尝试内要求模型重写一次，所以每次尝试有两次请求。
 	cases := []struct {
 		session, input string
@@ -293,6 +297,10 @@ func extractionFailures(ctx context.Context, w io.Writer, root string) error {
 	}
 	keys := make([]string, len(cases))
 	for i, c := range cases {
+		a, err := e.agent(chat, nil) // Agent 实例绑定首个会话，每个会话各建一个
+		if err != nil {
+			return err
+		}
 		if keys[i], _, err = e.turn(ctx, a, alice, c.session, c.input); err != nil {
 			return err
 		}
@@ -301,6 +309,7 @@ func extractionFailures(ctx context.Context, w io.Writer, root string) error {
 		if _, err := e.mem.ProcessPending(ctx); err != nil {
 			return err
 		}
+		e.clock.Advance(5 * time.Minute) // 越过失败任务的重试间隔（最多 5 分钟）
 	}
 	var checks []check
 	for i, c := range cases {

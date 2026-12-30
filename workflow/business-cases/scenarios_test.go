@@ -84,7 +84,7 @@ func TestDevOpsRoutingAndApproval(t *testing.T) {
 			require.Equal(t, "recovered", s.State.Outcome)
 			require.Equal(t, 0, s.State.ErrorPercent)
 			require.Equal(t, "demo-api", s.State.Service)
-			require.Equal(t, key, readEffect(t, b, "restart_service", "i").ExecutionKey)
+			require.Equal(t, durable.ChildKey(key, "tool/restart"), readEffect(t, b, "restart_service", "i").ExecutionKey)
 		})
 	}
 }

@@ -34,6 +34,19 @@ func Dispatch(ts []interfaces.Tool, cfg tools.DispatchConfig) ([]interfaces.Tool
 		}
 	}
 	cfg.ReturnArgumentErrors = true
+	overrides := maps.Clone(cfg.MetadataOverrides)
+	if overrides == nil {
+		overrides = map[string]tools.MetadataOverride{}
+	}
+	for _, t := range ts {
+		if _, set := overrides[t.Name()]; set {
+			continue
+		}
+		if _, ok := t.(readOnlyTool); ok {
+			overrides[t.Name()] = tools.MetadataOverride{Danger: interfaces.DangerLow, ReadOnly: true, ConcurrentSafe: true}
+		}
+	}
+	cfg.MetadataOverrides = overrides
 	d, err := tools.NewDispatcher(reg, cfg)
 	if err != nil {
 		return nil, err
@@ -49,7 +62,7 @@ func Dispatch(ts []interfaces.Tool, cfg tools.DispatchConfig) ([]interfaces.Tool
 	return out, nil
 }
 
-// readOnlyTool 声明可与其他只读工具同轮并发执行；Dispatcher 只转述内层工具的声明。
+// readOnlyTool 声明可与其他只读工具同轮并发执行；Dispatcher 不采信工具自述，由 Dispatch 在 MetadataOverrides 中确认。
 type readOnlyTool struct{ *tools.BaseTool }
 
 func (readOnlyTool) Descriptor() interfaces.ToolMetadata {

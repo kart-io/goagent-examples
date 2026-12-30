@@ -129,11 +129,15 @@ func quickAgent(apiKey, prompt string) *builder.ConfigurableAgent {
 	return agent
 }
 
-// quickAgentWithTools 快速创建带工具的 Agent
-func quickAgentWithTools(apiKey, prompt string, tools ...interfaces.Tool) *builder.ConfigurableAgent {
+// quickAgentWithTools 快速创建带工具的 Agent；调用方须保证 toolList 都是只读工具
+func quickAgentWithTools(apiKey, prompt string, toolList ...interfaces.Tool) *builder.ConfigurableAgent {
 	llm := mustCreateLLM(apiKey)
+	readOnly := make(map[string]tools.MetadataOverride, len(toolList))
+	for _, t := range toolList {
+		readOnly[t.Name()] = tools.MetadataOverride{Danger: interfaces.DangerLow, ReadOnly: true}
+	}
 
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llm, SystemPrompt: prompt, Tools: tools, Identity: builder.IdentityConfig{Verbose: true}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llm, SystemPrompt: prompt, Tools: toolList, ToolOverrides: readOnly, Identity: builder.IdentityConfig{Verbose: true}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
 	if err != nil {
 		panic(fmt.Sprintf("创建 Agent 失败: %v", err))
 	}

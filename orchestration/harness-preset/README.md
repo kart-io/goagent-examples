@@ -1,6 +1,6 @@
 # harness-preset：宿主层与项目层的权限合并
 
-依赖 [goagent-harness](https://github.com/kart-io/goagent-harness) `v0.1.0` 的 `preset` 包的离线示例，是本仓库对 harness `preset` 的外部消费方验证（审计 H-10）：`preset` 的导出 API 变化时，这里的编译或测试会先报错。
+依赖 [goagent-harness](https://github.com/kart-io/goagent-harness) `v0.1.1` 的 `preset` 包的离线示例，是本仓库对 harness `preset` 的外部消费方验证（审计 H-10）：`preset` 的导出 API 变化时，这里的编译或测试会先报错。
 
 ```bash
 go run ./orchestration/harness-preset

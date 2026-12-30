@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kart-io/goagent/codec/json"
+	"github.com/kart-io/goagent/core/durable"
 
 	"github.com/stretchr/testify/require"
 )
@@ -21,7 +22,7 @@ type cliResult struct {
 	Simulated    bool
 	Snapshot     struct {
 		State         map[string]any
-		Key           string
+		Key, Node     string
 		Waiting, Done bool
 	}
 }
@@ -92,7 +93,7 @@ func TestCasesRecoverAcrossProcesses(t *testing.T) {
 			invoke(86, crashArgs...)
 			first := readEffect(t, b, tc.kind, tc.businessID)
 			if tc.actor != "" {
-				require.Equal(t, waiting.Snapshot.Key, first.ExecutionKey)
+				require.Equal(t, durable.ChildKey(waiting.Snapshot.Key, "tool/"+waiting.Snapshot.Node), first.ExecutionKey)
 			}
 			var completed cliResult
 			require.NoError(t, json.Unmarshal(invoke(0), &completed))

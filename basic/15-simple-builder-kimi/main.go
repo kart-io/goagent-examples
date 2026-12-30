@@ -203,7 +203,7 @@ func runSimpleBuilderWithTools(apiKey string) error {
 
 	// 使用 builder.Spec 构建带工具的 Agent
 	fmt.Println("构建带工具的 Agent...")
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个智能助手，可以使用工具来帮助用户完成任务。", Tools: []interfaces.Tool{calculatorTool, timeTool}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 30 * time.Second}})
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个智能助手，可以使用工具来帮助用户完成任务。", Tools: []interfaces.Tool{calculatorTool, timeTool}, ToolOverrides: map[string]tools.MetadataOverride{"calculator": {Danger: interfaces.DangerLow, ReadOnly: true}, "get_current_time": {Danger: interfaces.DangerLow, ReadOnly: true}}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 30 * time.Second}})
 	if err != nil {
 		return fmt.Errorf("构建 Agent 失败: %w", err)
 	}

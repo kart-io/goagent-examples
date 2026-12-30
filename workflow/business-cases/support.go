@@ -49,7 +49,7 @@ func (b *demoBackend) record(ctx context.Context, kind, id, payload string) (rec
 		}
 	}
 	entry := effectID(kind, id)
-	unlock, err := b.store.Lock(ctx, entry)
+	ctx, unlock, err := b.store.Lock(ctx, entry)
 	if err != nil {
 		return record, err
 	}
@@ -93,6 +93,11 @@ type effectTool struct {
 func (t *effectTool) Name() string        { return t.name }
 func (t *effectTool) Description() string { return "Record a local simulated " + t.name + " effect" }
 func (t *effectTool) ArgsSchema() string  { return t.schema }
+
+// DurableOperationPolicy 允许失败或中断后重跑：demoBackend 按业务 ID 去重，重跑只取回已有回执。
+func (t *effectTool) DurableOperationPolicy() durable.OperationPolicy {
+	return durable.OperationPolicy{MaxAttempts: 5, RetryFailed: true, RetryInterrupted: true}
+}
 func (t *effectTool) Invoke(ctx context.Context, input *interfaces.ToolInput) (*interfaces.ToolOutput, error) {
 	id, ok := input.Args["id"].(string)
 	if !ok {
@@ -119,7 +124,7 @@ func dispatcher(b *demoBackend, name, schema string) (*tools.Dispatcher, error) 
 
 func addEffect[T any](g *workflow.Graph[T], d *tools.Dispatcher, node, tool string, args func(T) map[string]any, result func(T, string) T) error {
 	r, err := workflow.Adapt(d.AsRunnable(), func(s T) (tools.ToolRequest, error) {
-		return tools.ToolRequest{Name: tool, Input: &interfaces.ToolInput{Args: args(s)}}, nil
+		return tools.ToolRequest{Name: tool, Input: &interfaces.ToolInput{CallID: node, Args: args(s)}}, nil
 	}, func(s T, output *interfaces.ToolOutput) (T, error) {
 		receipt, ok := output.Result.(string)
 		if !ok || receipt == "" {

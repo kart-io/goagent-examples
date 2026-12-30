@@ -309,7 +309,7 @@ func TestWebDesk(t *testing.T) {
 	t.Run("运行锁被占用时处理过程读取不阻塞", func(t *testing.T) {
 		w := newWebEnv(t, nil)
 		r := w.message("m1", "c-1001", "订单 A1002 申请退款 800 元")
-		unlock, err := w.store.Lock(context.Background(), w.row(r.TicketID).RunID)
+		_, unlock, err := w.store.Lock(context.Background(), w.row(r.TicketID).RunID)
 		require.NoError(t, err)
 		start := time.Now()
 		code, v := w.ticketJSON(r.TicketID)

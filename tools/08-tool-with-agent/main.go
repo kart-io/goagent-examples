@@ -92,7 +92,7 @@ func main() {
 - current_time: 获取当前时间
 - translate: 翻译文本
 
-根据用户的问题，选择合适的工具来回答。如果不需要使用工具，直接回答即可。`, Tools: toolList, Identity: builder.IdentityConfig{Verbose: true}, Loop: builder.LoopConfig{MaxIterations: 5, Timeout: 60 * time.Second}})
+根据用户的问题，选择合适的工具来回答。如果不需要使用工具，直接回答即可。`, Tools: toolList, ToolOverrides: map[string]tools.MetadataOverride{"calculator": {Danger: interfaces.DangerLow, ReadOnly: true}, "weather": {Danger: interfaces.DangerLow, ReadOnly: true}, "current_time": {Danger: interfaces.DangerLow, ReadOnly: true}, "translate": {Danger: interfaces.DangerLow, ReadOnly: true}}, Identity: builder.IdentityConfig{Verbose: true}, Loop: builder.LoopConfig{MaxIterations: 5, Timeout: 60 * time.Second}})
 	if err != nil {
 		fmt.Printf("✗ 创建 Agent 失败: %v\n", err)
 		return

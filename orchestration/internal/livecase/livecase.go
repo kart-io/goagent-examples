@@ -2,27 +2,39 @@
 package livecase
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/kart-io/goagent/codec/json"
 
+	"github.com/kart-io/goagent/builder"
+	"github.com/kart-io/goagent/core"
 	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/tools"
 )
 
 // DispatchTools 让工具经过 Dispatcher：获得 Schema 校验、调用日志与回放。
 // 返回顺序与输入一致，便于宿主控制工具在提示中的排列。
-func DispatchTools(ts []interfaces.Tool) ([]interfaces.Tool, error) {
+// readOnly 是宿主确认只读的工具名：调用中途崩溃后可直接重跑；其余工具留下的未决调用交宿主处理。
+func DispatchTools(ts []interfaces.Tool, readOnly ...string) ([]interfaces.Tool, error) {
 	reg := tools.NewRegistry()
 	for _, t := range ts {
 		if err := reg.Register(t); err != nil {
 			return nil, err
 		}
 	}
-	d, err := tools.NewDispatcher(reg, tools.DispatchConfig{MaxConcurrency: 1})
+	confirmed := map[string]tools.MetadataOverride{}
+	for _, t := range ts {
+		if slices.Contains(readOnly, t.Name()) {
+			// 登记会整体替换自述，外部内容标记须沿用
+			confirmed[t.Name()] = tools.MetadataOverride{Danger: interfaces.DangerLow, ReadOnly: true, UntrustedOutput: interfaces.DescribeTool(t).UntrustedOutput}
+		}
+	}
+	d, err := tools.NewDispatcher(reg, tools.DispatchConfig{MaxConcurrency: 1, MetadataOverrides: confirmed})
 	if err != nil {
 		return nil, err
 	}
@@ -35,6 +47,14 @@ func DispatchTools(ts []interfaces.Tool) ([]interfaces.Tool, error) {
 		out = append(out, byName[t.Name()])
 	}
 	return out, nil
+}
+
+// InSession 让子 Agent 在自己的会话中运行。Agent 终身绑定构建时的会话，而工具调用的 ctx 带着父会话，
+// 直接执行会报会话冲突；sessionID 须与子 Agent 的 Identity.SessionID 一致。
+func InSession(sessionID string, agent *builder.ConfigurableAgent) core.Runnable[any, *builder.AgentOutput] {
+	return core.NewRunnableFunc(func(ctx context.Context, in any) (*builder.AgentOutput, error) {
+		return agent.AsRunnable().Invoke(tools.WithSessionID(ctx, sessionID), in)
+	})
 }
 
 var conclusion = regexp.MustCompile(`结论[:：]\s*(\S+?)(?:[\s，。,.;；（(]|$)`)

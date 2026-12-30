@@ -28,6 +28,12 @@ func (*refundTool) Description() string {
 func (*refundTool) ArgsSchema() string {
 	return `{"type":"object","properties":{"request_id":{"type":"string","minLength":1}},"required":["request_id"],"additionalProperties":false}`
 }
+
+// DurableOperationPolicy 允许失败或中断后重跑：账本按业务 ID 去重，重跑只取回已有回执。
+func (*refundTool) DurableOperationPolicy() durable.OperationPolicy {
+	return durable.OperationPolicy{MaxAttempts: 5, RetryFailed: true, RetryInterrupted: true}
+}
+
 func (t *refundTool) Invoke(ctx context.Context, in *interfaces.ToolInput) (*interfaces.ToolOutput, error) {
 	id, ok := in.Args["request_id"].(string)
 	if !ok {
@@ -100,7 +106,7 @@ func newRefundGraph(ctx context.Context, store durable.Store, ledger *refundLedg
 		return nil, err
 	}
 	node, err := workflow.Adapt(dispatcher.AsRunnable(), func(s refundState) (tools.ToolRequest, error) {
-		return tools.ToolRequest{Name: "issue_refund", Input: &interfaces.ToolInput{Args: map[string]any{"request_id": s.RequestID}}}, nil
+		return tools.ToolRequest{Name: "issue_refund", Input: &interfaces.ToolInput{CallID: "issue_refund", Args: map[string]any{"request_id": s.RequestID}}}, nil
 	}, func(s refundState, out *interfaces.ToolOutput) (refundState, error) {
 		receipt, ok := out.Result.(string)
 		if !ok || receipt == "" {
