@@ -10,6 +10,35 @@ permissions:
   contents: read
 
 jobs:
+  vuln:
+    name: 漏洞检查
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+
+      # 只有代码实际调用到的漏洞才会使其失败；仅被依赖、未被调用的漏洞只报告。
+      # 标准库的漏洞按 setup-go 的版本计算，报出时升级 go-version。
+      - name: govulncheck
+        env:
+          GOWORK: 'off'
+        run: |
+          status=0
+          while IFS= read -r mod; do
+            dir="$(dirname "$mod")"
+            echo "::group::$dir"
+            if ! (cd "$dir" && go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...); then
+              echo "::error title=漏洞检查失败::$dir"
+              status=1
+            fi
+            echo "::endgroup::"
+          done < <(find . -name go.mod -not -path './.git/*' | sort)
+          exit $status
+
   module:
     name: ${{ matrix.module }}
     runs-on: ubuntu-latest
@@ -27,7 +56,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.27'
+          go-version: '1.27.5'
           cache-dependency-path: ${{ matrix.module }}/go.sum
 
       - name: Vet
