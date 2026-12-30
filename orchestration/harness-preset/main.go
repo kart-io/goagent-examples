@@ -1,6 +1,6 @@
 // harness-preset 演示 goagent-harness 的 preset：宿主层（可信）与项目层（不可信）合并、扩权项授权，
-// 以及装配结果接入 builder 运行。模型是离线脚本，不调用真实模型；沙箱用只读文件模式，不需要 Docker。
-// 通过只说明装配与权限契约成立，不代表模型质量或命令沙箱的隔离强度。
+// 装配结果接入 builder 运行，以及 native 沙箱中的命令执行与审批。模型是离线脚本，不调用真实模型，也不需要 Docker。
+// 通过只说明装配、权限与本机写入隔离的契约成立，不代表模型质量或对恶意代码的隔离强度。
 package main
 
 import (
@@ -13,6 +13,7 @@ import (
 
 	"github.com/kart-io/goagent-examples/orchestration/internal/demomodel"
 	"github.com/kart-io/goagent-harness/preset"
+	"github.com/kart-io/goagent-harness/sandbox"
 	"github.com/kart-io/goagent-harness/tools/coding"
 	"github.com/kart-io/goagent/builder"
 	"github.com/kart-io/goagent/codec/yaml"
@@ -117,7 +118,7 @@ func scriptedModel(calls *atomic.Int64) *demomodel.Model {
 }
 
 // runAgent 把装配结果接入 builder，运行一轮并返回答复。
-func runAgent(ctx context.Context, asm *preset.Assembly, model llm.Client) (string, error) {
+func runAgent(ctx context.Context, asm *preset.Assembly, model llm.Client, question string) (string, error) {
 	agent, err := builder.Build(ctx, preset.Configure(builder.Spec{
 		Client:   model,
 		Identity: builder.IdentityConfig{SessionID: "harness-preset-example"},
@@ -126,7 +127,7 @@ func runAgent(ctx context.Context, asm *preset.Assembly, model llm.Client) (stri
 	if err != nil {
 		return "", err
 	}
-	out, err := agent.AsRunnable().Invoke(ctx, "东区和西区库存合计多少？")
+	out, err := agent.AsRunnable().Invoke(ctx, question)
 	if err != nil {
 		return "", err
 	}
@@ -170,7 +171,7 @@ func runTighten(ctx context.Context, root string) (*tightenReport, error) {
 		rep.Tools = append(rep.Tools, t.Name())
 	}
 	var calls atomic.Int64
-	if rep.Answer, err = runAgent(ctx, asm, scriptedModel(&calls)); err != nil {
+	if rep.Answer, err = runAgent(ctx, asm, scriptedModel(&calls), "东区和西区库存合计多少？"); err != nil {
 		return nil, err
 	}
 	rep.ModelCalls = calls.Load()
@@ -232,5 +233,13 @@ func cli() error {
 		return fmt.Errorf("授权后仍失败：%v %v", need, err)
 	}
 	fmt.Println("宿主授权后装配成功")
+
+	fmt.Println("\n== 3. 命令沙箱与审批 ==")
+	if err := sandboxDemo(ctx); errors.Is(err, sandbox.ErrUnavailable) {
+		// 没有隔离后端就不执行命令，不降级为无隔离运行。
+		fmt.Println("跳过：本机没有可用的隔离后端：", err)
+	} else if err != nil {
+		return err
+	}
 	return nil
 }

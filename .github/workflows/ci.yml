@@ -33,7 +33,10 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      # harness-preset 的沙箱用例在没有隔离后端时跳过，CI 里必须真正执行
       - name: Test
+        env:
+          HARNESS_REQUIRE_SANDBOX: "1"
         run: go test -race -count=1 ./...
 
       - name: golangci-lint
