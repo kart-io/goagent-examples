@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kart-io/goagent-examples/orchestration/internal/demomodel"
+	"github.com/kart-io/goagent-examples/orchestration/internal/livecase"
 	"github.com/kart-io/goagent/builder"
 	"github.com/kart-io/goagent/builder/contextpolicy"
 	"github.com/kart-io/goagent/constants"
@@ -92,16 +93,17 @@ func run(ctx context.Context, dir string) (result, error) {
 	childTool, err := tools.NewRunnableToolFactory(func(ctx context.Context) (tools.OwnedRunnable[any, *builder.AgentOutput], error) {
 		created.Add(1)
 		model := &demomodel.Model{Calls: &calls, Respond: func(*llm.CompletionRequest) llm.StreamChunk { return llm.StreamChunk{Content: "政策允许退款"} }}
+		sessionID := "policy/" + uuid.NewString()
 		child, e := builder.Build(ctx, builder.Spec{
 			Client:       model,
 			SystemPrompt: "仅检查政策；父历史不传入",
-			Identity:     builder.IdentityConfig{DurableScope: "policy", SessionID: "policy/" + uuid.NewString()},
+			Identity:     builder.IdentityConfig{DurableScope: "policy", SessionID: sessionID},
 			Context:      builder.ContextConfig{SessionLog: mem},
 		})
 		if e != nil {
 			return tools.OwnedRunnable[any, *builder.AgentOutput]{}, e
 		}
-		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: child.AsRunnable(), Close: func(context.Context) error { closed.Add(1); return nil }}, nil
+		return tools.OwnedRunnable[any, *builder.AgentOutput]{Runnable: livecase.InSession(sessionID, child), Close: func(context.Context) error { closed.Add(1); return nil }}, nil
 	}, tools.RunnableToolConfig[any, *builder.AgentOutput]{Name: "policy_agent", Description: "Isolated policy assessment", ArgsSchema: `{"type":"object","properties":{},"additionalProperties":false}`, Version: "v1", ModelInvoking: true, Decode: func(map[string]any) (any, error) { return "订单42是否允许退款？", nil }, Encode: func(a *builder.AgentOutput) (any, error) {
 		if a == nil {
 			return nil, fmt.Errorf("missing child result")

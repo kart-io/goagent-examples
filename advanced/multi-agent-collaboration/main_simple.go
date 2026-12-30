@@ -179,7 +179,11 @@ When given a task:
 Always call the appropriate tools and return their results.`
 
 	// Build the agent using the builder pattern
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: systemPrompt, Tools: registry.List(), Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
+	dispatcher, err := tools.NewDispatcher(registry, tools.DispatchConfig{})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create dispatcher: %w", err)
+	}
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: systemPrompt, Tools: dispatcher.Tools(), Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
 	if err != nil {
 		return nil, fmt.Errorf("failed to build analysis agent: %w", err)
 	}
@@ -208,7 +212,11 @@ When creating a strategy:
 
 Always call the appropriate tools and return their results.`
 
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: systemPrompt, Tools: registry.List(), Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
+	dispatcher, err := tools.NewDispatcher(registry, tools.DispatchConfig{})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create dispatcher: %w", err)
+	}
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: systemPrompt, Tools: dispatcher.Tools(), Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
 	if err != nil {
 		return nil, fmt.Errorf("failed to build strategy agent: %w", err)
 	}
@@ -239,7 +247,11 @@ When executing a strategy:
 
 Always call the appropriate tools and return their results.`
 
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: systemPrompt, Tools: registry.List(), Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
+	dispatcher, err := tools.NewDispatcher(registry, tools.DispatchConfig{})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create dispatcher: %w", err)
+	}
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: systemPrompt, Tools: dispatcher.Tools(), Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
 	if err != nil {
 		return nil, fmt.Errorf("failed to build execution agent: %w", err)
 	}

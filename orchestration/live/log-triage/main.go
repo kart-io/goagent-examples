@@ -103,7 +103,7 @@ func Run(ctx context.Context, client *livemodel.Client, dir string, hook readHoo
 	fetch := tools.NewFunctionTool("fetch_logs", "获取指定服务最近的日志全文", `{"type":"object","properties":{"service":{"type":"string","enum":["payment"]}},"required":["service"],"additionalProperties":false}`,
 		func(context.Context, map[string]any) (any, error) { fetches.Add(1); return PaymentLogs(), nil })
 	// 读取工具与 fetch_logs 一起经 Dispatcher 记入日志。
-	business, err := livecase.DispatchTools([]interfaces.Tool{fetch, countedTool{Tool: offload, runs: &reads, before: hook}})
+	business, err := livecase.DispatchTools([]interfaces.Tool{fetch, countedTool{Tool: offload, runs: &reads, before: hook}}, fetch.Name(), offload.Name())
 	if err != nil {
 		return out, err
 	}

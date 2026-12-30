@@ -128,7 +128,7 @@ func example1AgentWithGoalState(apiKey, providerName string) {
 	// 创建工具
 	calculator := createCalculatorTool()
 
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个企业级助手", State: goalState, Tools: []interfaces.Tool{calculator}, Metadata: map[string]any{"user_id": "user-123", "tenant_id": "tenant-001"}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个企业级助手", State: goalState, Tools: []interfaces.Tool{calculator}, ToolOverrides: map[string]tools.MetadataOverride{"calculator": {Danger: interfaces.DangerLow, ReadOnly: true}}, Metadata: map[string]any{"user_id": "user-123", "tenant_id": "tenant-001"}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}})
 	if err != nil {
 		log.Fatalf("创建 Agent 失败: %v", err)
 	}
@@ -166,7 +166,7 @@ func example2AgentWithMiddleware(apiKey, providerName string) {
 	fmt.Println("注册中间件: 日志；模型调用缓存（TTL 5 分钟）")
 
 	// 配置 Agent
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个高性能助手", Tools: []interfaces.Tool{calculator}, Middleware: []middleware.Middleware{middleware.NewLoggingMiddleware(func(msg string) { fmt.Println("  " + msg) })}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}, Model: builder.ModelConfig{ModelCache: &builder.ModelCache{
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个高性能助手", Tools: []interfaces.Tool{calculator}, ToolOverrides: map[string]tools.MetadataOverride{"calculator": {Danger: interfaces.DangerLow, ReadOnly: true}}, Middleware: []middleware.Middleware{middleware.NewLoggingMiddleware(func(msg string) { fmt.Println("  " + msg) })}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}, Model: builder.ModelConfig{ModelCache: &builder.ModelCache{
 		Cache: cache.NewSimpleCache(5 * time.Minute),
 		TTL:   5 * time.Minute,
 
@@ -224,7 +224,7 @@ func example3AgentWithSessionManagement(apiKey, providerName string) {
 	sessionID := fmt.Sprintf("session-%d", time.Now().Unix())
 
 	// 配置带对话记忆和会话管理的 Agent
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个有记忆的助手，请记住用户告诉你的所有信息。", Compaction: compaction, Tools: []interfaces.Tool{calculator}, Identity: builder.IdentityConfig{SessionID: sessionID}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute, MaxRequestRecoveries: 3}, Context: builder.ContextConfig{SessionLog: sessions}})
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个有记忆的助手，请记住用户告诉你的所有信息。", Compaction: compaction, Tools: []interfaces.Tool{calculator}, ToolOverrides: map[string]tools.MetadataOverride{"calculator": {Danger: interfaces.DangerLow, ReadOnly: true}}, Identity: builder.IdentityConfig{SessionID: sessionID}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute, MaxRequestRecoveries: 3}, Context: builder.ContextConfig{SessionLog: sessions}})
 	if err != nil {
 		log.Fatalf("创建 Agent 失败: %v", err)
 	}
@@ -286,7 +286,7 @@ func example4EnterpriseAgent(apiKey, providerName string) {
 	metricsObserver := &enterpriseObserver{}
 
 	// 完整的企业级配置
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个企业级智能助手，为组织提供专业服务", Tools: []interfaces.Tool{calculator}, Metadata: map[string]any{"tenant_id": "tenant-001", "region": "us-west-2", "environment": "production", "org_id": "org-001"}, Identity: builder.IdentityConfig{Verbose: false, SessionID: "enterprise-session-001"}, Loop: builder.LoopConfig{MaxIterations: 30, Timeout: 10 * time.Minute}, Model: builder.ModelConfig{Temperature: 0.5, TemperatureSet: true, MaxTokens: 5000}})
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个企业级智能助手，为组织提供专业服务", Tools: []interfaces.Tool{calculator}, ToolOverrides: map[string]tools.MetadataOverride{"calculator": {Danger: interfaces.DangerLow, ReadOnly: true}}, Metadata: map[string]any{"tenant_id": "tenant-001", "region": "us-west-2", "environment": "production", "org_id": "org-001"}, Identity: builder.IdentityConfig{Verbose: false, SessionID: "enterprise-session-001"}, Loop: builder.LoopConfig{MaxIterations: 30, Timeout: 10 * time.Minute}, Model: builder.ModelConfig{Temperature: 0.5, TemperatureSet: true, MaxTokens: 5000}})
 	if err != nil {
 		log.Fatalf("创建企业级 Agent 失败: %v", err)
 	}

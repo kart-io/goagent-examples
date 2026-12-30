@@ -45,7 +45,6 @@ func customerFrom(ctx context.Context) string {
 // orderTool 只查询当前客户名下的订单；不属于该客户时与不存在一样返回“未找到”，不泄露他人订单。
 func orderTool(l *ledger) (interfaces.Tool, error) {
 	return tools.NewFunctionToolBuilder("get_order").WithDescription("查询当前客户名下的订单；只读").
-		WithMetadata(interfaces.ToolMetadata{ReadOnly: true}).
 		WithArgsSchema(`{"type":"object","properties":{"order_id":{"type":"string"}},"required":["order_id"],"additionalProperties":false}`).
 		WithFunction(func(ctx context.Context, args map[string]any) (any, error) {
 			id, _ := args["order_id"].(string)
@@ -102,12 +101,18 @@ func validateAsk(raw json.RawMessage) error {
 	return nil
 }
 
-// concurrentAsk 声明追问可与同轮其他调用并发执行：askGate 保证只有一个追问进入等待，其余立即返回。
-type concurrentAsk struct{ *tools.FunctionTool }
+// memberTools 是宿主对成员工具的确认，Dispatcher 不采信工具自述：订单查询只读；追问可与同轮其他调用
+// 并发执行，askGate 保证只有一个追问进入等待，其余立即返回。
+var memberTools = map[string]tools.MetadataOverride{
+	"get_order":  {Danger: interfaces.DangerLow, ReadOnly: true},
+	askInterrupt: {Danger: interfaces.DangerLow, ConcurrentSafe: true},
+}
 
-func (c concurrentAsk) Descriptor() interfaces.ToolMetadata {
+// interruptibleAsk 声明追问可中断，并带持久意图版本。
+type interruptibleAsk struct{ *tools.FunctionTool }
+
+func (c interruptibleAsk) Descriptor() interfaces.ToolMetadata {
 	m := c.FunctionTool.Descriptor()
-	m.ConcurrentSafe = true
 	m.Interruptible = true
 	m.IntentVersion = "ask-customer-v1"
 	return m
@@ -140,7 +145,7 @@ func askTool(gate *askGate) (interfaces.Tool, error) {
 	if err != nil {
 		return nil, err
 	}
-	return concurrentAsk{tool}, nil
+	return interruptibleAsk{tool}, nil
 }
 
 // reviewInput 是审核回应；approver 由宿主认证后填入，reason 为 timeout 表示等待超时按拒绝处理。

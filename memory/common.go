@@ -16,6 +16,7 @@ import (
 	"github.com/kart-io/goagent/constants"
 	"github.com/kart-io/goagent/core/durable"
 	"github.com/kart-io/goagent/core/session"
+	"github.com/kart-io/goagent/interfaces"
 	"github.com/kart-io/goagent/llm"
 	"github.com/kart-io/goagent/memory"
 	"github.com/kart-io/goagent/testing/mocks"
@@ -97,9 +98,22 @@ func newEnv(root, name string, cfg memory.Config) (*env, error) {
 
 // agent 按长期记忆的标准装配构建主 Agent；extra 用于追加模型缓存等选项。
 func (e *env) agent(chat *mocks.ScriptedClient, extra func(*builder.Spec)) (*builder.ConfigurableAgent, error) {
+	// 记忆工具含写入与遗忘，须经 Dispatcher 执行；宿主只确认检索只读，其结果来自过去的对话，不可信。
+	reg := tools.NewRegistry()
+	for _, t := range e.mem.Tools() {
+		if err := reg.Register(t); err != nil {
+			return nil, err
+		}
+	}
+	d, err := tools.NewDispatcher(reg, tools.DispatchConfig{MetadataOverrides: map[string]tools.MetadataOverride{
+		constants.ToolMemorySearch: {Danger: interfaces.DangerLow, ReadOnly: true, UntrustedOutput: true},
+	}})
+	if err != nil {
+		return nil, err
+	}
 	spec := builder.Spec{
 		Client: cachedClient{chat},
-		Tools:  e.mem.Tools(), Loop: builder.LoopConfig{MaxIterations: 10,
+		Tools:  d.Tools(), Loop: builder.LoopConfig{MaxIterations: 10,
 			Timeout: 5 * time.Minute}, Context: builder.ContextConfig{SessionLog: e.sessions,
 			LongTermMemory: e.mem},
 	}
@@ -134,14 +148,14 @@ func (e *env) lastTurnKey(ctx context.Context, sid string) (string, error) {
 }
 
 // regenerate 只退回会话日志、故意不调用 Memory.Rewound，作为缓存命中的正向对照。
+// 返回回退事件的序号，供随后调用 Rewound 使用。
 // 这违反宿主契约（Rewind 之后必须调用 Rewound），不要照抄；正确做法见 eraseOps 的 Rewound 行。
-func (e *env) regenerate(ctx context.Context, sid string) error {
+func (e *env) regenerate(ctx context.Context, sid string) (seq int64, err error) {
 	evs, err := e.sessions.Read(ctx, sid, 0)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	_, err = session.Rewind(ctx, e.sessions, sid, 0, session.LastSeq(evs))
-	return err
+	return session.Rewind(ctx, e.sessions, sid, 0, session.LastSeq(evs))
 }
 
 // step 是场景中的一个边界用例；runSteps 逐个执行并输出通过标记，失败时带上用例名返回。

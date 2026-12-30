@@ -1,6 +1,6 @@
 # harness-planning：计划确认门与证据引用
 
-依赖 [goagent-harness](https://github.com/kart-io/goagent-harness) `v0.1.0` 的 `planning` 包的离线示例，是本仓库对 harness 的外部消费方验证（审计 H-10）：harness 的导出 API 变化时，这里的编译或测试会先报错。
+依赖 [goagent-harness](https://github.com/kart-io/goagent-harness) `v0.1.1` 的 `planning` 包的离线示例，是本仓库对 harness 的外部消费方验证（审计 H-10）：harness 的导出 API 变化时，这里的编译或测试会先报错。
 
 场景：宿主冻结两份站点材料（north=5、south=7），规划器给出两个提取任务和一个汇总任务。`Config.ConfirmPlan` 开启，计划在执行前等待宿主确认；批准绑定目标摘要、计划修订号与计划摘要。
 

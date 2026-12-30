@@ -241,16 +241,17 @@ func (l *lookups) investigate(ctx context.Context, s *Lookup, in lookupInput) (R
 	}
 	if l.opt.strictChild {
 		// 不登记账本：这一模式只用来演示整条链中止。
-		dispatch = livecase.DispatchTools
+		dispatch = func(ts []interfaces.Tool) ([]interfaces.Tool, error) { return livecase.DispatchTools(ts) }
 	}
 	scoped, err := dispatch(scoped)
 	if err != nil {
 		return Report{}, err
 	}
+	sessionID := "lookup/" + in.Focus + "/" + uuid.NewString()
 	agent, err := builder.Build(ctx, builder.Spec{
 		Client:       l.client,
 		SystemPrompt: fmt.Sprintf(childPrompt, in.Focus, name, strings.Join(Downstreams, "、")),
-		Identity:     builder.IdentityConfig{DurableScope: "lookup", SessionID: "lookup/" + in.Focus + "/" + uuid.NewString()},
+		Identity:     builder.IdentityConfig{DurableScope: "lookup", SessionID: sessionID},
 		Tools:        scoped,
 		Loop:         builder.LoopConfig{EmptyAnswerRetries: 1, MaxIterations: 4, Timeout: 5 * livemodel.RequestTimeout},
 		Model:        builder.ModelConfig{MaxTokens: livemodel.MaxTokens},
@@ -258,7 +259,7 @@ func (l *lookups) investigate(ctx context.Context, s *Lookup, in lookupInput) (R
 	if err != nil {
 		return Report{}, err
 	}
-	out, err := agent.AsRunnable().Invoke(ctx, in.Question)
+	out, err := livecase.InSession(sessionID, agent).Invoke(ctx, in.Question)
 	if err != nil {
 		return Report{}, err
 	}
@@ -361,7 +362,11 @@ func run(ctx context.Context, client *livemodel.Client, dir string, opt options)
 		}
 		return nil
 	}
-	dispatched, err := opscase.Dispatch([]interfaces.Tool{l.delegate, submitTool}, tools.DispatchConfig{MaxConcurrency: MaxParallel, OnResult: onResult})
+	dispatched, err := opscase.Dispatch([]interfaces.Tool{l.delegate, submitTool}, tools.DispatchConfig{
+		MaxConcurrency: MaxParallel, OnResult: onResult,
+		// 宿主确认同一轮的多个子调查可并发；未确认时 Dispatcher 逐个执行
+		MetadataOverrides: map[string]tools.MetadataOverride{"delegate_lookup": {Danger: interfaces.DangerLow, ConcurrentSafe: true}},
+	})
 	if err != nil {
 		return out, err
 	}

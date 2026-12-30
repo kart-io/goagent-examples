@@ -71,7 +71,7 @@ func ledgerID(requestID string) string { return "demo-ledger/" + requestID }
 // pay 模拟外部支付：以申请单号为唯一键，重复调用返回原收据。
 func pay(ctx context.Context, store durable.Store, r Refund, payments *atomic.Int64) (string, error) {
 	id := ledgerID(r.ID)
-	unlock, err := store.Lock(ctx, id)
+	ctx, unlock, err := store.Lock(ctx, id)
 	if err != nil {
 		return "", err
 	}

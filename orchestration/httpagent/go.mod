@@ -4,8 +4,8 @@ go 1.27.0
 
 require (
 	github.com/gorilla/websocket v1.5.3
-	github.com/kart-io/goagent v0.79.2
-	github.com/kart-io/goagent-contrib/httpagent v0.6.0
+	github.com/kart-io/goagent v0.89.0
+	github.com/kart-io/goagent-contrib/httpagent v0.8.0
 	github.com/stretchr/testify v1.12.1
 )
 

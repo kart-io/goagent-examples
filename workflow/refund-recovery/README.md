@@ -63,7 +63,7 @@ go test -race -count=1 -v ./workflow/refund-recovery
 
 ## 原生图与工具执行模式
 
-新增 `-engine graph`：恢复申请 → 并行查询订单/校验申请 → 注册审核快照 → 审批 → Dispatcher 退款工具。所有执行均在 GoAgent 内部，工具获得节点的稳定 ExecutionKey。`-engine steps` 仍为旧默认模式，检查点目录分别是 graph-checkpoints 与 checkpoints，账本共享业务 ID 去重。
+新增 `-engine graph`：恢复申请 → 并行查询订单/校验申请 → 注册审核快照 → 审批 → Dispatcher 退款工具。所有执行均在 GoAgent 内部，退款工具以固定 CallID 调用，获得由节点键派生的稳定 ExecutionKey，并声明失败或中断后可重跑，重跑由账本按业务 ID 去重。`-engine steps` 仍为旧默认模式，检查点目录分别是 graph-checkpoints 与 checkpoints，账本共享业务 ID 去重。
 
 ```sh
 go run ./workflow/refund-recovery -engine graph -dir /tmp/refund-native

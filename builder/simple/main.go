@@ -147,7 +147,7 @@ func example2AgentWithTools(apiKey, providerName string) {
 	calculator := createCalculatorTool()
 
 	// 添加工具到 Agent
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个数学助手，可以使用计算器工具来计算。", Tools: []interfaces.Tool{calculator}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}, Output: builder.OutputConfig{OutputFormat: builder.OutputFormatPlainText}})
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个数学助手，可以使用计算器工具来计算。", Tools: []interfaces.Tool{calculator}, ToolOverrides: map[string]tools.MetadataOverride{"calculator": {Danger: interfaces.DangerLow, ReadOnly: true}}, Loop: builder.LoopConfig{MaxIterations: 10, Timeout: 5 * time.Minute}, Output: builder.OutputConfig{OutputFormat: builder.OutputFormatPlainText}})
 	if err != nil {
 		log.Fatalf("创建 Agent 失败: %v", err)
 	}
@@ -186,7 +186,7 @@ func example3ConfiguredAgent(apiKey, providerName string) {
 	timeTool := createTimeTool()
 
 	// 配置 Agent
-	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个时间助手，可以告诉用户当前时间。", Tools: []interfaces.Tool{timeTool}, Loop: builder.LoopConfig{Timeout: 5 * time.Minute, MaxIterations: 15}, Model: builder.ModelConfig{Temperature: 0.3, TemperatureSet: true}, Output: builder.OutputConfig{OutputFormat: builder.OutputFormatPlainText}})
+	agent, err := builder.Build(context.Background(), builder.Spec{Client: llmClient, SystemPrompt: "你是一个时间助手，可以告诉用户当前时间。", Tools: []interfaces.Tool{timeTool}, ToolOverrides: map[string]tools.MetadataOverride{"get_current_time": {Danger: interfaces.DangerLow, ReadOnly: true}}, Loop: builder.LoopConfig{Timeout: 5 * time.Minute, MaxIterations: 15}, Model: builder.ModelConfig{Temperature: 0.3, TemperatureSet: true}, Output: builder.OutputConfig{OutputFormat: builder.OutputFormatPlainText}})
 	if err != nil {
 		log.Fatalf("创建 Agent 失败: %v", err)
 	}

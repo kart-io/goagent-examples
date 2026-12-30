@@ -126,6 +126,8 @@ func run(ctx context.Context, model llm.ToolStreamClient) (result, error) {
 		Client:       model,
 		SystemPrompt: "你是电商客服。",
 		Loop:         builder.LoopConfig{MaxIterations: 6},
+		// 插件不能自行确认只读，由宿主核对后登记
+		ToolOverrides: map[string]tools.MetadataOverride{"lookup_order": {Danger: interfaces.DangerLow, ReadOnly: true}},
 	})
 	if err != nil {
 		return result{}, err

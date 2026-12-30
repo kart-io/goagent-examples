@@ -250,12 +250,16 @@ func agentFactory(client *livemodel.Client, scope, prompt string, iterations int
 		}
 		if len(list) > 0 {
 			reg := tools.NewRegistry()
+			confirmed := map[string]tools.MetadataOverride{}
 			for _, tool := range list {
 				if err := reg.Register(tool); err != nil {
 					return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 				}
+				if m, ok := memberTools[tool.Name()]; ok {
+					confirmed[tool.Name()] = m
+				}
 			}
-			d, err := tools.NewDispatcher(reg, tools.DispatchConfig{MaxConcurrency: 2, ReturnArgumentErrors: true})
+			d, err := tools.NewDispatcher(reg, tools.DispatchConfig{MaxConcurrency: 2, ReturnArgumentErrors: true, MetadataOverrides: confirmed})
 			if err != nil {
 				return tools.OwnedRunnable[any, *builder.AgentOutput]{}, err
 			}
@@ -295,11 +299,11 @@ func newGraph(ctx context.Context, store durable.Store, client *livemodel.Client
 		// 留出查、写、答三步：最后一步没有工具，只剩两步时先查再写的模型会把调用写成正文
 		prompt, iterations = generalPrompt+generalMemoryRule, 3
 	}
-	triage, err := multiagent.AgentStep(triageName, agentFactory(client, triageName, triagePrompt, 1, nil, nil), render, parseTriage)
+	triage, err := multiagent.AgentStep(triageName, agentFactory(client, triageName, triagePrompt, 1, nil, nil), multiagent.IsolationPolicy{}, render, parseTriage)
 	if err != nil {
 		return nil, err
 	}
-	general, err := multiagent.AgentStep(generalName, agentFactory(client, generalName, prompt, iterations, nil, generalMem), render,
+	general, err := multiagent.AgentStep(generalName, agentFactory(client, generalName, prompt, iterations, nil, generalMem), multiagent.IsolationPolicy{}, render,
 		func(t Ticket, o *builder.AgentOutput) (Ticket, error) {
 			text := resultText(o)
 			t = appendTurn(t, generalName, text)
