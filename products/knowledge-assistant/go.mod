@@ -5,13 +5,13 @@ go 1.27.0
 require (
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0
-	github.com/kart-io/goagent v0.89.0
-	github.com/kart-io/goagent-contrib/cache/redis v0.8.0
+	github.com/kart-io/goagent v0.90.0
+	github.com/kart-io/goagent-contrib/cache/redis v0.9.0
 	github.com/kart-io/goagent-contrib/document v0.9.0
-	github.com/kart-io/goagent-contrib/durable/pgstore v0.15.0
+	github.com/kart-io/goagent-contrib/durable/pgstore v0.16.0
 	github.com/kart-io/goagent-contrib/management v0.9.0
-	github.com/kart-io/goagent-contrib/memory/pgvector v0.8.0
-	github.com/kart-io/goagent-contrib/retrieval v0.11.0
+	github.com/kart-io/goagent-contrib/memory/pgvector v0.9.0
+	github.com/kart-io/goagent-contrib/retrieval v0.12.0
 	github.com/kart-io/goagent-contrib/retrieval/qdrant v0.9.0
 	github.com/qdrant/go-client v1.16.0
 	github.com/redis/go-redis/v9 v9.23.0
